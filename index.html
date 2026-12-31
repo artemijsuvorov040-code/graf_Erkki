@@ -1,0 +1,2789 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Winter Anomaly 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #08101c; font-family: 'Segoe UI', system-ui, sans-serif; color: #f4f7fb; }
+    #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+    #start-screen {
+      position: fixed; inset: 0; z-index: 50;
+      background: radial-gradient(circle at center, rgba(16, 30, 52, 0.88), rgba(6, 11, 20, 0.96));
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center; backdrop-filter: blur(8px);
+    }
+    #start-screen h1 { font-size: clamp(28px, 4.5vw, 48px); margin-bottom: 12px; color: #ffffff; text-shadow: 0 4px 20px rgba(120, 190, 255, 0.35); }
+    #start-screen p { font-size: clamp(18px, 2.2vw, 22px); max-width: 680px; line-height: 1.5; color: #cfe0f5; margin-bottom: 24px; }
+
+    .lang-row { display: flex; gap: 14px; margin-bottom: 26px; }
+    .lang-btn {
+      padding: 12px 26px; font-size: 20px; font-weight: 700; border-radius: 12px;
+      border: 2px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.08);
+      color: #fff; cursor: pointer; transition: 0.2s;
+    }
+    .lang-btn.active { border-color: #6cc4ff; background: rgba(108, 196, 255, 0.28); box-shadow: 0 0 18px rgba(108, 196, 255, 0.35); }
+
+    #play-btn {
+      padding: 16px 42px; font-size: 24px; font-weight: 800; border: none; border-radius: 14px;
+      background: linear-gradient(135deg, #4da8ff, #2b6cb0); color: #fff; cursor: pointer;
+      box-shadow: 0 8px 28px rgba(45, 130, 230, 0.45); transition: transform 0.15s, opacity 0.2s;
+    }
+    #play-btn:disabled { opacity: 0.5; cursor: wait; }
+    #play-btn:not(:disabled):hover { transform: scale(1.04); }
+    #load-status { margin-top: 16px; font-size: 18px; color: #9ec5eb; }
+
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; width: 10px; height: 10px;
+      transform: translate(-50%, -50%); border-radius: 50%;
+      background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 8px rgba(0,0,0,0.8);
+      pointer-events: none; z-index: 10; display: none;
+    }
+    #interact-prompt {
+      position: fixed; left: 50%; top: 56%; transform: translateX(-50%);
+      background: rgba(10, 18, 32, 0.88); border: 1px solid rgba(110, 195, 255, 0.55);
+      padding: 10px 20px; border-radius: 10px; font-size: 20px; font-weight: 700;
+      color: #fff; display: none; z-index: 25; pointer-events: none;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.6);
+    }
+    #story-toast {
+      position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%);
+      max-width: 720px; width: 90%; background: rgba(8, 15, 28, 0.92);
+      border: 2px solid rgba(110, 195, 255, 0.45); padding: 18px 24px;
+      border-radius: 14px; font-size: 20px; line-height: 1.45; color: #f4f8ff;
+      display: none; z-index: 30; text-align: center;
+      box-shadow: 0 12px 35px rgba(0,0,0,0.75);
+    }
+
+    #hud-top {
+      position: fixed; top: 16px; left: 16px; right: 16px; z-index: 15;
+      display: none; justify-content: space-between; align-items: flex-start; pointer-events: none;
+    }
+    .hud-badge {
+      background: rgba(10, 18, 32, 0.78); border: 1px solid rgba(255,255,255,0.18);
+      padding: 12px 18px; border-radius: 12px; font-size: 18px; line-height: 1.45;
+      backdrop-filter: blur(6px); pointer-events: auto; color: #fff;
+    }
+
+    #zoom-btn {
+      position: fixed; right: 24px; bottom: 28px; z-index: 20;
+      width: 68px; height: 68px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.35); background: rgba(12, 22, 40, 0.8);
+      color: #fff; font-size: 30px; display: none; align-items: center; justify-content: center;
+      cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+    }
+    #zoom-btn.active { border-color: #6cc4ff; background: rgba(65, 150, 240, 0.45); }
+
+    #joy-zone {
+      position: fixed; left: 20px; bottom: 20px; width: 140px; height: 140px;
+      z-index: 20; display: none; touch-action: none;
+    }
+    #joy-base {
+      width: 120px; height: 120px; border-radius: 50%;
+      background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.28);
+      position: relative;
+    }
+    #joy-stick {
+      width: 52px; height: 52px; border-radius: 50%;
+      background: rgba(255,255,255,0.65); position: absolute;
+      top: 32px; left: 32px; pointer-events: none;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./three/three.module.js",
+        "three/addons/loaders/GLTFLoader.js": "./three/loaders/GLTFLoader.js",
+        "three/addons/loaders/DRACOLoader.js": "./three/loaders/DRACOLoader.js",
+        "three/addons/utils/BufferGeometryUtils.js": "./three/utils/BufferGeometryUtils.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="start-screen">
+    <h1 id="ui-title">Зимняя Аномалия 3D</h1>
+    <p id="ui-desc">Шагните за старые ворота. �сследуйте заснеженную поляну, загляните в дом и найдите все спрятанные пасхалки и отсылки.</p>
+    <div class="lang-row">
+      <button class="lang-btn active" data-lang="ru">🇷🇺 Русский</button>
+      <button class="lang-btn" data-lang="en">🇬🇧 English</button>
+    </div>
+    <button id="play-btn" disabled>Загрузка сцены...</button>
+    <div id="load-status">�нициализация 3D-движка...</div>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="interact-prompt"></div>
+  <div id="story-toast"></div>
+
+  <div id="hud-top">
+    <div class="hud-badge" id="hud-controls">
+      <b>WASD</b> — идти &nbsp;|&nbsp; <b>C / Ctrl</b> — присесть &nbsp;|&nbsp; <b>Space / Колесо</b> — прыжок &nbsp;|&nbsp; <b>E</b> — действие &nbsp;|&nbsp; <b>ПКМ / Z</b> — зум 2.5×
+    </div>
+    <button class="hud-badge" id="hud-ach-btn" style="background:rgba(15,23,42,0.8);color:#fbbf24;border:1px solid rgba(251,191,36,0.45);padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13px;margin-right:8px;">🏆<span id="ach-count"></span></button><button id="hud-sound" style="background:rgba(15,23,42,0.82);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);padding:6px 11px;border-radius:8px;cursor:pointer;font-weight:bold;font-size:13px;">🔊</button>
+      <button id="hud-unstuck" style="background:rgba(15,23,42,0.8);color:#f8fafc;border:1px solid rgba(148,163,184,0.4);padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13px;margin-right:8px;">🔄 Высвободиться [R]</button><button id="hud-lang-toggle" style="cursor:pointer; font-weight:700;">RU / EN</button>
+  </div>
+
+  <button id="zoom-btn" title="2.5x Zoom">🔍</button>
+
+  <div id="joy-zone">
+    <div id="joy-base"><div id="joy-stick"></div></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+
+    let currentLang = 'ru';
+    const TEXTS = {
+      ru: {
+        title: 'Зимняя Аномалия 3D',
+        desc: 'Шагните за старые ворота. �сследуйте заснеженную поляну, загляните в дом и найдите все спрятанные пасхалки и отсылки.',
+        play: 'Начать игру',
+        loading: 'Загрузка scene.glb...',
+        ready: 'Мир загружен! Нажмите кнопку выше.',
+        controls: '<b>WASD</b> — идти &nbsp;|&nbsp; <b>C / Ctrl</b> — присесть &nbsp;|&nbsp; <b>Space / Колесо</b> — прыжок &nbsp;|&nbsp; <b>E</b> — действие &nbsp;|&nbsp; <b>ПКМ / Z</b> — зум 2.5×'
+      },
+      en: {
+        title: 'Winter Anomaly 3D',
+        desc: 'Step beyond the old gates. Explore the snowy clearing, check out the cabin, and uncover every hidden Easter egg and reference.',
+        play: 'Play Game',
+        loading: 'Loading scene.glb...',
+        ready: 'World loaded! Press the button above.',
+        controls: '<b>WASD</b> — move &nbsp;|&nbsp; <b>C / Ctrl</b> — crouch &nbsp;|&nbsp; <b>Space / Wheel</b> — jump &nbsp;|&nbsp; <b>E</b> — interact &nbsp;|&nbsp; <b>RMB / Z</b> — 2.5× zoom'
+      }
+    };
+
+    const uiTitle = document.getElementById('ui-title');
+    const uiDesc = document.getElementById('ui-desc');
+    const playBtn = document.getElementById('play-btn');
+    const loadStatus = document.getElementById('load-status');
+    const hudControls = document.getElementById('hud-controls');
+    let sceneLoaded = false;
+
+    function applyLang(lang) {
+      currentLang = lang;
+      const t = TEXTS[lang];
+      uiTitle.textContent = t.title;
+      uiDesc.textContent = t.desc;
+      hudControls.innerHTML = t.controls;
+      if (sceneLoaded) {
+        playBtn.textContent = t.play;
+        loadStatus.textContent = t.ready;
+      } else {
+        playBtn.textContent = t.loading;
+      }
+      document.querySelectorAll('.lang-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.lang === lang);
+      });
+    }
+
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyLang(btn.dataset.lang));
+    });
+    document.getElementById('hud-lang-toggle').addEventListener('click', () => {
+      applyLang(currentLang === 'ru' ? 'en' : 'ru');
+    });
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070e1c);
+    scene.fog = new THREE.FogExp2(0x060c18, 0.092);
+
+    const BASE_FOV = 70;
+    const ZOOM_FOV = 28;
+    const camera = new THREE.PerspectiveCamera(BASE_FOV, window.innerWidth / window.innerHeight, 0.1, 350);
+    camera.rotation.order = 'YXZ';
+
+    let yaw = Math.PI / 2;
+    let pitch = 0;
+    let baseEyeHeight = 1.42;
+    let currentEyeHeight = 1.42;
+    let jumpOffset = 0;
+    let jumpVel = 0;
+    let isGrounded = true;
+    camera.position.set(21.5, baseEyeHeight, 0.0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.96;
+    container.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0x5278a8, 0x0d1524, 0.28);
+    scene.add(hemiLight);
+
+    const moonLight = new THREE.DirectionalLight(0x9ec0eb, 0.36);
+    moonLight.position.set(18, 32, 22);
+    moonLight.castShadow = true;
+    moonLight.shadow.mapSize.width = 1024;
+    moonLight.shadow.mapSize.height = 1024;
+    moonLight.shadow.camera.near = 1;
+    moonLight.shadow.camera.far = 100;
+    const d = 32;
+    moonLight.shadow.camera.left = -d;
+    moonLight.shadow.camera.right = d;
+    moonLight.shadow.camera.top = d;
+    moonLight.shadow.camera.bottom = -d;
+    moonLight.shadow.bias = -0.0025;
+    moonLight.shadow.normalBias = 0.04;
+    scene.add(moonLight);
+
+    function createSeamlessSnowNormal(repeatCount) {
+      const size = 512;
+      const raw = new Float32Array(size * size);
+      for (let i = 0; i < raw.length; i++) raw[i] = Math.random() - 0.5;
+      // Двухпроходное бесшовное сглаживание для мягкой снежной крупы без сетки
+      const h = new Float32Array(size * size);
+      for (let pass = 0; pass < 2; pass++) {
+        const src = pass === 0 ? raw : h.slice();
+        for (let y = 0; y < size; y++) {
+          const ym = (y - 1 + size) % size, yp = (y + 1) % size;
+          for (let x = 0; x < size; x++) {
+            const xm = (x - 1 + size) % size, xp = (x + 1) % size;
+            h[y * size + x] = (
+              src[y * size + x] * 4 +
+              src[y * size + xm] * 2 + src[y * size + xp] * 2 +
+              src[ym * size + x] * 2 + src[yp * size + x] * 2 +
+              src[ym * size + xm] + src[ym * size + xp] +
+              src[yp * size + xm] + src[yp * size + xp]
+            ) / 16.0;
+          }
+        }
+      }
+      const c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(size, size);
+      const strength = 0.85;
+      for (let y = 0; y < size; y++) {
+        const ym = (y - 1 + size) % size, yp = (y + 1) % size;
+        for (let x = 0; x < size; x++) {
+          const xm = (x - 1 + size) % size, xp = (x + 1) % size;
+          const dx = (h[y * size + xm] - h[y * size + xp]) * strength;
+          const dy = (h[ym * size + x] - h[yp * size + x]) * strength;
+          const invLen = 1.0 / Math.hypot(dx, dy, 1.0);
+          const idx = (y * size + x) * 4;
+          img.data[idx]     = ((dx * invLen) * 0.5 + 0.5) * 255;
+          img.data[idx + 1] = ((dy * invLen) * 0.5 + 0.5) * 255;
+          img.data[idx + 2] = ((1.0 * invLen) * 0.5 + 0.5) * 255;
+          img.data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatCount, repeatCount);
+      return tex;
+    }
+
+    function createSoftSprite(innerColor, outerColor) {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      g.addColorStop(0, innerColor);
+      g.addColorStop(0.45, outerColor);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const snowNormal  = createSeamlessSnowNormal(14);
+    const snowSprite  = createSoftSprite('rgba(245,250,255,0.95)', 'rgba(210,230,255,0.45)');
+    const fireSprite  = createSoftSprite('rgba(255,230,140,0.95)', 'rgba(255,95,15,0.45)');
+
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('./draco/');
+
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.setDRACOLoader(dracoLoader);
+
+    const namedObjects = {};
+
+    gltfLoader.load(
+      './scene.glb?v=26',
+      (gltf) => {
+        const model = gltf.scene;
+        model.traverse((child) => {
+          if (child.name) namedObjects[child.name] = child;
+          if (child.isLight) {
+            child.intensity = Math.min(Math.max(child.intensity * 0.025, 2.2), 6.5);
+            child.distance = 25;
+            child.decay = 2;
+          }
+          if (child.isMesh && child.material) {
+            const cLow = child.name.toLowerCase();
+            const isSmallOrFoliage = cLow.includes('candy') || cLow.includes('berry') || cLow.includes('leaves') || cLow.includes('fir') || cLow.includes('pine') || cLow.includes('spruce') || cLow.includes('wreath') || cLow.includes('needle');
+            child.castShadow = !isSmallOrFoliage;
+            child.receiveShadow = true;
+            const ms = Array.isArray(child.material) ? child.material : [child.material];
+            ms.forEach(m => {
+              m.emissiveIntensity = 0.35;
+              if (!m.metalnessMap && m.metalness > 0.5) m.metalness = 0.08;
+              const mNameLow = m.name.toLowerCase();
+              const mlow = (mNameLow + ' ' + cLow);
+              if (cLow.includes('poster')) {
+                m.side = THREE.DoubleSide;
+              }
+              const isSnow = mlow.includes('snow') || mlow.includes('снег') || mlow.includes('сетка') || mlow.includes('ground') || mlow.includes('terrain');
+              const isGlass = mNameLow.includes('glass') || mNameLow.includes('стекл');
+              if (!isGlass) {
+                if (isSnow) {
+                  if (m.name === 'Snow_Material' || child.name === 'Сетка') {
+                    m.map = null;
+                    m.needsUpdate = true;
+                  }
+                  m.normalMap = snowNormal;
+                  m.normalScale = new THREE.Vector2(0.02, 0.02);
+                  m.roughnessMap = null;
+                  m.roughness = 0.98;
+                  m.metalness = 0.0;
+                  m.envMapIntensity = 0.0;
+                  m.color.setHex(0xd4e4f7);
+                  m.needsUpdate = true;
+                } else if (mlow.includes('deer') || mlow.includes('rabbit') || mlow.includes('fur') || mlow.includes('олен') || mlow.includes('крол')) {
+                  m.roughness = 0.88;
+                  m.metalness = 0.0;
+                }
+              }
+              if (isGlass) {
+                child.material = new THREE.MeshPhysicalMaterial({
+                  color: 0xdbeafe,
+                  emissive: 0xffb36b,
+                  emissiveIntensity: 0.25,
+                  roughness: 0.06,
+                  metalness: 0.05,
+                  transmission: 0.0,
+                  transparent: true,
+                  opacity: 0.28,
+                  depthWrite: false
+                });
+              }
+              if (mlow.includes('bulb') || mlow.includes('ламп') || mlow.includes('light')) {
+                m.emissive.setHex(0xffb84d);
+                m.emissiveIntensity = 2.2;
+              }
+            });
+          }
+        });
+
+        window.walkableMeshes = [];
+        window.collidableMeshes = [];
+        window.solidBoxes = [];
+        window.invisibleWalls = [];
+        window.slopedWalls = [];
+        model.updateMatrixWorld(true);
+
+        const skipDecorKeywords = [
+          'berry', 'bauble', 'ribbon', 'bow', 'wreath', 'foliage', 'leaves',
+          'needle', 'candy', 'rabbit', 'garland', 'sparkle', 'mug', 'note'
+        ];
+        const groundOnlyKeywords = [
+          'сетка', 'snow', 'ground', 'terrain', 'floor', 'carpet', 'rug', 'mat'
+        ];
+        const heavyFoliageKeywords = [
+          'fir', 'kizilnik', 'spruce', 'pine', 'a_tree', 'tree_tree', 'bush'
+        ];
+
+        model.traverse((c) => {
+          if (!c.isMesh || !c.geometry) return;
+          const nl = c.name.toLowerCase();
+          if (skipDecorKeywords.some(k => nl.includes(k))) return;
+
+          const triCount = c.geometry.index ? (c.geometry.index.count / 3) : (c.geometry.attributes.position.count / 3);
+          const isHeavyFoliage = heavyFoliageKeywords.some(k => nl.includes(k)) || triCount > 18000;
+
+          if (isHeavyFoliage) {
+            // Для тяжёлых деревьев/кустов не гоняем CPU-рейкаст по 50к полигонов (60 FPS!), ставим компактный коллайдер ствола 0.4x0.4м
+            const b = new THREE.Box3().setFromObject(c);
+            const sz = new THREE.Vector3();
+            b.getSize(sz);
+            if (sz.y > 2.2 && sz.x < 14 && sz.z < 14) {
+              const ctr = new THREE.Vector3();
+              b.getCenter(ctr);
+              window.invisibleWalls.push(new THREE.Box3(
+                new THREE.Vector3(ctr.x - 0.28, b.min.y, ctr.z - 0.28),
+                new THREE.Vector3(ctr.x + 0.28, b.max.y, ctr.z + 0.28)
+              ));
+            }
+            return;
+          }
+
+          // Вертикальная коллизия строго для снега, земли, крыльца и лавочки
+          if (nl.includes('сетка') || nl.includes('snow') || nl.includes('ground') || nl.includes('terrain') || nl.includes('floor') || nl.includes('porch') || nl.includes('stair') || nl.includes('bench') || nl === 'plane' || nl.startsWith('plane.')) {
+            window.walkableMeshes.push(c);
+          }
+
+          // Точная горизонтальная коллизия по мешу для архитектуры и пропсов
+          if (groundOnlyKeywords.some(k => nl.includes(k))) return;
+          if (nl.includes('door') && !nl.includes('bunker') && !nl.includes('castle')) return;
+          window.collidableMeshes.push(c);
+
+          // Только низкие лежачие брёвна и пеньки (< 0.75м высотой, не стены дома!) блокируем вверх до 6м
+          const b = new THREE.Box3().setFromObject(c);
+          const sz = new THREE.Vector3();
+          b.getSize(sz);
+          if ((nl.includes('log') || nl.includes('stump') || nl.includes('бревн') || nl.includes('пен')) && sz.y < 0.78 && sz.x < 6.5 && sz.z < 6.5) {
+            window.invisibleWalls.push(new THREE.Box3(
+              new THREE.Vector3(b.min.x - 0.05, -2, b.min.z - 0.05),
+              new THREE.Vector3(b.max.x + 0.05, 6, b.max.z + 0.05)
+            ));
+          }
+        });
+
+        // Базовые невидимые границы по периметру поляны
+        window.invisibleWalls.push(
+          new THREE.Box3(new THREE.Vector3(-34, -2, -34), new THREE.Vector3(34, 16, -31.5)),
+          new THREE.Box3(new THREE.Vector3(-34, -2, 31.5), new THREE.Vector3(34, 16, 34)),
+          new THREE.Box3(new THREE.Vector3(-34, -2, -34), new THREE.Vector3(-31.5, 16, 34)),
+          new THREE.Box3(new THREE.Vector3(31.5, -2, -34), new THREE.Vector3(34, 16, 34))
+        );
+
+        // Живой ветровой барьер по границе поляны (вместо невидимых стен — мощный порыв пурги отталкивает игрока обратно!)
+        window.clearingPolygon = [{"x":24.34,"z":7.54},{"x":17.43,"z":14.14},{"x":13.27,"z":17.62},{"x":9.43,"z":19.04},{"x":2.38,"z":19.06},{"x":-4.85,"z":14.13},{"x":-1.49,"z":11.1},{"x":-7.35,"z":2.83},{"x":-9.34,"z":2.05},{"x":-9.19,"z":-2.49},{"x":-8.05,"z":-3.09},{"x":-6.72,"z":-5.44},{"x":-8.93,"z":-7.87},{"x":-10.28,"z":-10.19},{"x":-12.16,"z":-11.51},{"x":-12.14,"z":-13.2},{"x":-10.47,"z":-14.16},{"x":-6.79,"z":-13.65},{"x":-3.71,"z":-14.38},{"x":-1.54,"z":-17.2},{"x":-1.77,"z":-21.06},{"x":3.41,"z":-20.6},{"x":9.92,"z":-14.68},{"x":14.87,"z":-17.3},{"x":18.69,"z":-12.81},{"x":20.85,"z":-9.49},{"x":26.78,"z":-7.33},{"x":27.23,"z":13.53}];
+        window.boundaryEditorActive = false;
+        window.boundaryPoints = [];
+        window.boundaryVisualGroup = new THREE.Group();
+        scene.add(window.boundaryVisualGroup);
+
+        window.rebuildBoundaryVisuals = function() {
+          while (window.boundaryVisualGroup.children.length > 0) {
+            window.boundaryVisualGroup.remove(window.boundaryVisualGroup.children[0]);
+          }
+          if (window.boundaryPoints.length === 0) return;
+          const pts3 = [];
+          const pinGeo = new THREE.CylinderGeometry(0.12, 0.12, 2.4, 10);
+          const pinMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+          window.boundaryPoints.forEach((p, idx) => {
+            const pin = new THREE.Mesh(pinGeo, pinMat);
+            pin.position.set(p.x, (p.y || 0) + 1.0, p.z);
+            window.boundaryVisualGroup.add(pin);
+            pts3.push(new THREE.Vector3(p.x, (p.y || 0) + 0.35, p.z));
+          });
+          if (pts3.length >= 2) {
+            const linePts = [...pts3];
+            if (pts3.length >= 3) linePts.push(pts3[0].clone());
+            const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+            const lineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8 });
+            window.boundaryVisualGroup.add(new THREE.Line(lineGeo, lineMat));
+          }
+        };
+
+        window.isPointInPolygon = function(x, z, poly) {
+          let inside = false;
+          for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const xi = poly[i].x, zi = poly[i].z;
+            const xj = poly[j].x, zj = poly[j].z;
+            const intersect = ((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / ((zj - zi) || 0.00001) + xi);
+            if (intersect) inside = !inside;
+          }
+          return inside;
+        };
+
+        window.closestPointOnPolygon = function(x, z, poly) {
+          let best = { x: 0, z: 0, dist: Infinity };
+          for (let i = 0; i < poly.length; i++) {
+            const a = poly[i];
+            const b = poly[(i + 1) % poly.length];
+            const vx = b.x - a.x, vz = b.z - a.z;
+            const lenSq = vx * vx + vz * vz;
+            let t = lenSq > 0.0001 ? ((x - a.x) * vx + (z - a.z) * vz) / lenSq : 0;
+            t = Math.max(0, Math.min(1, t));
+            const px = a.x + t * vx;
+            const pz = a.z + t * vz;
+            const d = Math.hypot(x - px, z - pz);
+            if (d < best.dist) best = { x: px, z: pz, dist: d };
+          }
+          return best;
+        };
+
+        window.bodyRay = new THREE.Raycaster();
+        window.groundRay = new THREE.Raycaster();
+        window.groundHeight = 0.0;
+        window.bobTimer = 0.0;
+
+        // Убираем бумажные полоски снега на хвое елок и кладем снежные шапки на снопы сена
+        model.traverse((c) => {
+          if (c.isMesh) {
+            const nl = c.name.toLowerCase();
+            const mName = (c.material && c.material.name) ? c.material.name.toLowerCase() : '';
+            if ((nl.includes('fir') || nl.includes('pine') || nl.includes('spruce') || nl.includes('xmas')) && (mName.includes('snow') || nl.includes('snow'))) {
+              c.visible = false;
+            }
+            if (nl === 'round hay' || nl === 'round hay.001' || nl === 'quader hay') {
+              const box = new THREE.Box3().setFromObject(c);
+              const sz = new THREE.Vector3();
+              const cnt = new THREE.Vector3();
+              box.getSize(sz);
+              box.getCenter(cnt);
+              const capGeo = new THREE.SphereGeometry(Math.max(sz.x, sz.z) * 0.46, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48);
+              capGeo.scale(1.0, 0.32, 1.0);
+              const capMat = new THREE.MeshStandardMaterial({ color: 0xe6f0ff, roughness: 0.9, metalness: 0.0 });
+              const cap = new THREE.Mesh(capGeo, capMat);
+              cap.position.set(cnt.x, box.max.y - 0.04, cnt.z);
+              cap.receiveShadow = true;
+              scene.add(cap);
+            }
+          }
+        });
+        
+        // Финальный визуальный фикс: стены ворот, бункер без дубля двери, фонари, зайцы, елки и постер
+        const hayTargets = [];
+
+        const pCanvas = document.createElement('canvas');
+        pCanvas.width = 512; pCanvas.height = 720;
+        const pCtx = pCanvas.getContext('2d');
+        pCtx.fillStyle = '#181e2a'; pCtx.fillRect(0, 0, 512, 720);
+        pCtx.strokeStyle = '#d4a55a'; pCtx.lineWidth = 14; pCtx.strokeRect(18, 18, 476, 684);
+        pCtx.fillStyle = '#dc412d'; pCtx.beginPath(); pCtx.arc(256, 220, 95, 0, Math.PI * 2); pCtx.fill();
+        pCtx.fillStyle = '#fad250'; pCtx.beginPath(); pCtx.moveTo(256, 155); pCtx.lineTo(185, 275); pCtx.lineTo(327, 275); pCtx.closePath(); pCtx.fill();
+        pCtx.fillStyle = '#1e1914'; pCtx.fillRect(248, 195, 16, 48); pCtx.fillRect(248, 252, 16, 16);
+        pCtx.fillStyle = '#f0dcb4'; pCtx.font = 'bold 34px sans-serif'; pCtx.textAlign = 'center';
+        pCtx.fillText('SECTOR 06 // BUNKER', 256, 390);
+        pCtx.fillStyle = '#e05a46'; pCtx.font = 'bold 28px sans-serif';
+        pCtx.fillText('DO NOT FEED KRAMPUS', 256, 450);
+        pCtx.fillStyle = '#96d2a0'; pCtx.font = '26px sans-serif';
+        pCtx.fillText('3.6 ROENTGEN ZONE', 256, 515);
+        const posterTex = new THREE.CanvasTexture(pCanvas);
+        posterTex.colorSpace = THREE.SRGBColorSpace;
+
+        model.traverse((c) => {
+          const nl = (c.name || '').toLowerCase();
+          const pnl = (c.parent && c.parent.name) ? c.parent.name.toLowerCase() : '';
+          const fullName = nl + ' ' + pnl;
+
+          // 1) Скрываем дубликат двери бункера (Mansion Door), оставляя Bunker_WoodDoor и бетонную плиту
+          if (nl === 'mansion door') {
+            c.visible = false;
+          }
+
+          // 2) Делаем стены у главных ворот (Ancient Castle wall) высокими и без щели снизу
+          if (nl.startsWith('ancient castle wall') && !c.isMesh) {
+            c.scale.y = 3.25;
+            c.position.y -= 0.35;
+          }
+
+          // 3) Стыкуем бетонную панель спуска бункера (Military Bunker Panel) точно к Bunker_WoodDoor
+          if (nl === 'military bunker panel') {
+            c.position.set(-2.38, 1.85, -16.18);
+          }
+
+          if (c.isMesh) {
+            const mName = (c.material && c.material.name) ? c.material.name.toLowerCase() : '';
+
+            // 4) Карточки хвои елей
+            if (fullName.includes('pine') || fullName.includes('fir') || fullName.includes('spruce') || mName.includes('sprig') || mName.includes('needle') || mName.includes('leaves')) {
+              const mats = Array.isArray(c.material) ? c.material : [c.material];
+              mats.forEach(m => {
+                if (!m) return;
+                if (mName.includes('snow') || nl.includes('snow')) {
+                  c.visible = false;
+                } else if (mName.includes('sprig') || mName.includes('needle') || mName.includes('leaves') || m.map) {
+                  m.alphaTest = 0.45;
+                  m.transparent = false;
+                  m.side = THREE.DoubleSide;
+                  m.color.setHex(0x88b08a);
+                  m.roughness = 0.9;
+                }
+              });
+            }
+
+            // 5) Все зайцы (Rabbit и Bunny) — пушистый окрас без черноты
+            if (fullName.includes('rabbit') || fullName.includes('bunny')) {
+              const isWhite = fullName.includes('quest') || fullName.includes('2') || fullName.includes('easter');
+              c.material = new THREE.MeshStandardMaterial({
+                color: isWhite ? 0xe6ecf2 : 0x6e5646,
+                roughness: 0.88,
+                metalness: 0.0
+              });
+            }
+
+            // 6) Фонари и столбы — темный чугун (не трогая светящиеся лампы)
+            if (fullName.includes('lamp') && !mName.includes('bulb') && !mName.includes('glass') && !mName.includes('emissive')) {
+              c.material = new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.55, metalness: 0.75 });
+            }
+
+            // 7) Постер в холле дома
+            if (nl === 'cabin_poster_1') {
+              c.material = new THREE.MeshStandardMaterial({ map: posterTex, roughness: 0.6, side: THREE.DoubleSide });
+            }
+
+            // 8) Снопы сена для снежных шапок
+            if ((nl.includes('round hay') || nl.includes('quader hay')) && !nl.includes('string')) {
+              hayTargets.push(c);
+            }
+          }
+        });
+
+        model.updateMatrixWorld(true);
+        hayTargets.forEach(h => {
+          const box = new THREE.Box3().setFromObject(h);
+          const sz = new THREE.Vector3();
+          const cnt = new THREE.Vector3();
+          box.getSize(sz);
+          box.getCenter(cnt);
+          if (sz.x > 0.2 && sz.z > 0.2) {
+            const capGeo = new THREE.SphereGeometry(Math.max(sz.x, sz.z) * 0.48, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45);
+            capGeo.scale(1.0, 0.30, 1.0);
+            const capMat = new THREE.MeshStandardMaterial({ color: 0xdce8fa, roughness: 0.92, metalness: 0.0 });
+            const cap = new THREE.Mesh(capGeo, capMat);
+            cap.position.set(cnt.x, box.max.y - 0.03, cnt.z);
+            cap.receiveShadow = true;
+            scene.add(cap);
+          }
+        });
+
+        // Гарантированный фикс: плотная елка без рентгена, высокие стены ворот, чугунные фонари, окрас зайцев и матовый снег
+        model.traverse((c) => {
+          const nl = (c.name || '').toLowerCase();
+          const pnl = (c.parent && c.parent.name) ? c.parent.name.toLowerCase() : '';
+          const full = nl + ' ' + pnl;
+
+          if (nl.startsWith('ancient castle wall') && !c.isMesh) {
+            c.scale.y = 3.2;
+            c.position.y -= 0.3;
+          }
+
+          if (c.isMesh && c.material) {
+            const mats = Array.isArray(c.material) ? c.material : [c.material];
+            mats.forEach((m, idx) => {
+              if (!m) return;
+              const mn = (m.name || '').toLowerCase();
+
+              // 1) Снег: строго матовый без бликов
+              if (mn.includes('snow') || nl.includes('сетка') || nl.includes('snow')) {
+                m.roughnessMap = null;
+                m.roughness = 0.98;
+                m.metalness = 0.0;
+                m.envMapIntensity = 0.0;
+              }
+
+              // 2) Новая елка: убираем "рентген" с шаров и ствола, оставляем прозрачность только на ветках
+              if (full.includes('xmas') || full.includes('tree') || full.includes('pine') || full.includes('fir')) {
+                const isFoliage = mn.includes('branch') || mn.includes('needle') || mn.includes('leaf') || mn.includes('leaves') || mn.includes('foliage') || mn.includes('sprig') || nl.includes('branch');
+                if (isFoliage) {
+                  m.alphaTest = 0.42;
+                  m.transparent = false;
+                  m.depthWrite = true;
+                  m.side = THREE.DoubleSide;
+                } else {
+                  m.alphaTest = 0;
+                  m.transparent = false;
+                  m.depthWrite = true;
+                }
+              }
+
+              // 3) Фонари и столбы — темный чугун (кроме самой лампочки)
+              if ((full.includes('lamp') || full.includes('light_post') || mn.includes('street_lamp')) && !mn.includes('bulb') && !mn.includes('glass') && !mn.includes('emissive')) {
+                const iron = new THREE.MeshStandardMaterial({ color: 0x1b2026, roughness: 0.55, metalness: 0.75 });
+                if (Array.isArray(c.material)) c.material[idx] = iron; else c.material = iron;
+              }
+
+              // 4) Зайцы — белый и бурый окрас
+              if (full.includes('rabbit') || full.includes('bunny')) {
+                const isWhite = full.includes('quest') || full.includes('2') || full.includes('easter');
+                c.material = new THREE.MeshStandardMaterial({ color: isWhite ? 0xeef3f8 : 0x6b503e, roughness: 0.9, metalness: 0.0 });
+              }
+            });
+          }
+        });
+
+        // Фикс 4 деталей: стены ворот (с учетом подчеркиваний), зайцы, внутренняя стена дома и постер
+        const pCanv2 = document.createElement('canvas');
+        pCanv2.width = 512; pCanv2.height = 720;
+        const pc2 = pCanv2.getContext('2d');
+        pc2.fillStyle = '#181e2a'; pc2.fillRect(0, 0, 512, 720);
+        pc2.strokeStyle = '#d4a55a'; pc2.lineWidth = 14; pc2.strokeRect(18, 18, 476, 684);
+        pc2.fillStyle = '#dc412d'; pc2.beginPath(); pc2.arc(256, 220, 95, 0, Math.PI * 2); pc2.fill();
+        pc2.fillStyle = '#fad250'; pc2.beginPath(); pc2.moveTo(256, 155); pc2.lineTo(185, 275); pc2.lineTo(327, 275); pc2.closePath(); pc2.fill();
+        pc2.fillStyle = '#1e1914'; pc2.fillRect(248, 195, 16, 48); pc2.fillRect(248, 252, 16, 16);
+        pc2.fillStyle = '#f0dcb4'; pc2.font = 'bold 34px sans-serif'; pc2.textAlign = 'center';
+        pc2.fillText('SECTOR 06 // BUNKER', 256, 390);
+        pc2.fillStyle = '#e05a46'; pc2.font = 'bold 28px sans-serif';
+        pc2.fillText('DO NOT FEED KRAMPUS', 256, 450);
+        pc2.fillStyle = '#96d2a0'; pc2.font = '26px sans-serif';
+        pc2.fillText('3.6 ROENTGEN ZONE', 256, 515);
+        const pTex2 = new THREE.CanvasTexture(pCanv2);
+        pTex2.colorSpace = THREE.SRGBColorSpace;
+
+        model.traverse((c) => {
+          const nl = (c.name || '').toLowerCase();
+          const pnl = (c.parent && c.parent.name) ? c.parent.name.toLowerCase() : '';
+          const full = nl + ' ' + pnl;
+
+          if (nl.includes('castle') && nl.includes('wall') && !c.isMesh) {
+            c.scale.y = 3.25;
+            c.position.y -= 0.35;
+          }
+
+          if (c.isMesh && c.material) {
+            const mn = (c.material.name || '').toLowerCase();
+            if (full.includes('rabbit') || full.includes('bunny') || mn.includes('rabbit')) {
+              const isWhite = full.includes('quest') || full.includes('2') || mn.includes('white');
+              c.material = new THREE.MeshStandardMaterial({ color: isWhite ? 0xeef3f8 : 0x6b503e, roughness: 0.9, metalness: 0.0 });
+            }
+            if (full.includes('deepwall') || mn.includes('halldarkwood')) {
+              c.material = new THREE.MeshStandardMaterial({ color: 0x1e130c, roughness: 0.88, metalness: 0.0 });
+            }
+            if (nl.includes('cabin_poster_1') && !nl.includes('frame')) {
+              c.material = new THREE.MeshStandardMaterial({ map: pTex2, roughness: 0.6, side: THREE.DoubleSide });
+            }
+          }
+        });
+
+        // Глубокий обход иерархии для стен ворот, зайцев и белого ствола дерева
+        const getChainName = (obj) => {
+          let s = '';
+          let cur = obj;
+          for (let i = 0; i < 5 && cur; i++) {
+            s += ' ' + (cur.name || '');
+            cur = cur.parent;
+          }
+          return s.toLowerCase();
+        };
+
+        model.traverse((c) => {
+          const chain = getChainName(c);
+          if (c.isMesh && c.material) {
+            const mn = (c.material.name || '').toLowerCase();
+
+            // 1) Стены у ворот (поднимаем по высоте вровень с воротами)
+            if ((chain.includes('castle') && chain.includes('wall')) || mn.includes('castle_wall')) {
+              c.scale.y *= 2.35;
+              c.position.y -= 0.25;
+            }
+
+            // 2) Все зайцы по всей цепочке родителей
+            if (chain.includes('rabbit') || chain.includes('bunny') || mn.includes('rabbit')) {
+              const isWhite = chain.includes('quest') || chain.includes('2') || mn.includes('white');
+              c.material = new THREE.MeshStandardMaterial({ color: isWhite ? 0xf1f5f9 : 0x6e503b, roughness: 0.9, metalness: 0.0 });
+            }
+
+            // 3) Оставшееся белое дерево без текстуры
+            if (!c.material.map && c.material.color && c.material.color.r > 0.75 && c.material.color.g > 0.75 && !chain.includes('snow') && !chain.includes('snowman') && !chain.includes('rabbit') && !chain.includes('lamp')) {
+              if (chain.includes('tree') || chain.includes('pine') || chain.includes('fir') || chain.includes('spruce') || chain.includes('trunk') || chain.includes('wood')) {
+                c.material = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.92, metalness: 0.0 });
+              }
+            }
+          }
+        });
+        scene.add(model);
+        window.snapToGround = function(px, pz) {
+          if (!window.walkableMeshes || window.walkableMeshes.length === 0) return 0.0;
+          const r = new THREE.Raycaster(new THREE.Vector3(px, 25.0, pz), new THREE.Vector3(0, -1, 0), 0, 50.0);
+          const hits = r.intersectObjects(window.walkableMeshes, false);
+          for (let i = 0; i < hits.length; i++) {
+            if (hits[i].face) {
+              const wn = hits[i].face.normal.clone().transformDirection(hits[i].object.matrixWorld);
+              if (wn.y > 0.45 && Number.isFinite(hits[i].point.y)) return hits[i].point.y;
+            }
+          }
+          return 0.0;
+        };
+        window.groundHeight = window.snapToGround(21.5, 0.0);
+        camera.position.set(21.5, window.groundHeight + baseEyeHeight, 0.0);
+
+        sceneLoaded = true;
+        playBtn.disabled = false;
+        applyLang(currentLang);
+
+        const snowCount = 5500;
+        const snowGeo = new THREE.BufferGeometry();
+        const snowPos = new Float32Array(snowCount * 3);
+        const snowVel = new Float32Array(snowCount);
+        for (let i = 0; i < snowCount; i++) {
+          snowPos[i*3] = 21.5 + (Math.random() - 0.5) * 26;
+          snowPos[i*3+1] = Math.random() * 11;
+          snowPos[i*3+2] = (Math.random() - 0.5) * 26;
+          snowVel[i] = 1.4 + Math.random() * 2.1;
+        }
+        snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+        const snowMatPts = new THREE.PointsMaterial({ map: snowSprite, color: 0xeaf4ff, size: 0.17, transparent: true, opacity: 0.92, depthWrite: false });
+        window.snowMatPts = snowMatPts;
+        // Визуальная пелена порыва ветра на экране (появляется только во время сильных шквалов)
+        const gustOverlay = document.createElement('div');
+        gustOverlay.id = 'blizzard-gust-fx';
+        gustOverlay.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:15;opacity:0;transition:opacity 0.25s ease;background:radial-gradient(circle at 50% 50%, rgba(215,232,252,0.08) 25%, rgba(195,218,245,0.42) 100%), repeating-linear-gradient(-14deg, rgba(235,245,255,0.14) 0px, rgba(235,245,255,0.14) 2px, transparent 2px, transparent 18px);';
+        document.body.appendChild(gustOverlay);
+        window.gustOverlay = gustOverlay;
+        window.snowParticles = new THREE.Points(snowGeo, snowMatPts);
+        window.snowParticles.frustumCulled = false;
+        window.snowVel = snowVel;
+        scene.add(window.snowParticles);
+
+        const campObj = namedObjects['Cabin_FireLight'] || namedObjects['Voxel Fire.001'] || namedObjects['fireplace_fireplace_0'];
+        if (campObj) {
+          const cPos = new THREE.Vector3();
+          campObj.getWorldPosition(cPos);
+          const fireLight = new THREE.PointLight(0xff6b1a, 1.8, 7.5, 2.0);
+          fireLight.position.set(cPos.x, cPos.y + 0.35, cPos.z);
+          scene.add(fireLight);
+          window.fireLight = fireLight;
+
+          const fCount = 45;
+          const fGeo = new THREE.BufferGeometry();
+          const fPos = new Float32Array(fCount * 3);
+          for (let i = 0; i < fCount; i++) {
+            fPos[i*3] = cPos.x + (Math.random() - 0.5) * 0.16;
+            fPos[i*3+1] = cPos.y + Math.random() * 0.42;
+            fPos[i*3+2] = cPos.z + (Math.random() - 0.5) * 0.16;
+          }
+          fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+          const fMat = new THREE.PointsMaterial({ map: fireSprite, color: 0xffaa44, size: 0.24, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+          window.fireParticles = new THREE.Points(fGeo, fMat);
+          window.fireOrigin = cPos.clone();
+          scene.add(window.fireParticles);
+
+          // ?????? ?????? ???? ?????? ??????, ????? ???? ????????? ???????
+          const cabinWarm = new THREE.PointLight(0xffb454, 2.2, 13.5, 1.8);
+          cabinWarm.position.set(cPos.x - 0.8, cPos.y + 1.8, cPos.z + 0.6);
+          scene.add(cabinWarm);
+
+          // Дым из печной трубы домика (ищем объект трубы или берём точку над камином на крыше)
+          let chimneyObj = Object.values(namedObjects).find(o => {
+            const n = (o.name || '').toLowerCase();
+            return n.includes('chimney') || n.includes('pipe') || n.includes('труб') || n.includes('дымоход');
+          });
+          const smokeOrigin = new THREE.Vector3(cPos.x, cPos.y + 3.95, cPos.z);
+          if (chimneyObj) {
+            const chBox = new THREE.Box3().setFromObject(chimneyObj);
+            chBox.getCenter(smokeOrigin);
+            smokeOrigin.y = chBox.max.y + 0.08;
+          }
+          window.smokeOrigin = smokeOrigin;
+
+          const smokeCount = 95;
+          const smokeGeo = new THREE.BufferGeometry();
+          const smokePos = new Float32Array(smokeCount * 3);
+          const smokeAge = new Float32Array(smokeCount);
+          for (let i = 0; i < smokeCount; i++) {
+            smokeAge[i] = i / smokeCount;
+            smokePos[i*3] = smokeOrigin.x + (Math.random() - 0.5) * 0.25;
+            smokePos[i*3+1] = smokeOrigin.y + smokeAge[i] * 5.5;
+            smokePos[i*3+2] = smokeOrigin.z + (Math.random() - 0.5) * 0.25;
+          }
+          smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePos, 3));
+          const smokeSprite = createSoftSprite('rgba(195,208,225,0.42)', 'rgba(130,148,175,0.0)');
+          const smokeMat = new THREE.PointsMaterial({
+            map: smokeSprite,
+            color: 0xcbd5e1,
+            size: 0.72,
+            transparent: true,
+            opacity: 0.42,
+            depthWrite: false
+          });
+          window.chimneySmoke = new THREE.Points(smokeGeo, smokeMat);
+          window.chimneySmoke.frustumCulled = false;
+          window.smokeAge = smokeAge;
+          scene.add(window.chimneySmoke);
+        }
+
+        console.log('SCENE OBJECTS:', Object.keys(namedObjects));
+
+        // 1. ?????? ??????? ?????? ?? ????????? ????? (????????? ?????? ????????)
+        const rimGroup = new THREE.Group();
+        const rimMat = new THREE.MeshStandardMaterial({
+          color: 0xb8cce4,
+          roughness: 0.92,
+          metalness: 0.0,
+          normalMap: snowNormal,
+          normalScale: new THREE.Vector2(0.45, 0.45)
+        });
+        const moundGeo = new THREE.SphereGeometry(1, 18, 12);
+        for (let i = 0; i < 32; i++) {
+          const ang = (i / 32) * Math.PI * 2;
+          const dist = 39 + (i % 3) * 3.5;
+          const m = new THREE.Mesh(moundGeo, rimMat);
+          const rx = 8.5 + (i % 4) * 2.2;
+          const ry = 3.2 + (i % 3) * 1.4;
+          const rz = 8.5 + ((i + 1) % 4) * 2.2;
+          m.scale.set(rx, ry, rz);
+          m.position.set(Math.cos(ang) * dist, -0.8, Math.sin(ang) * dist);
+          m.receiveShadow = true;
+          rimGroup.add(m);
+        }
+        scene.add(rimGroup);
+
+        // 2. ??????? ??????????? ??????? ???? (????? ??????? ?????? A_Tree / tree > 4.2?, ????????? ???? ?? ???????!)
+        let outdoorTree = null;
+        let maxTreeH = 0;
+        Object.values(namedObjects).forEach(o => {
+          const n = (o.name || '').toLowerCase();
+          if (n.includes('tree') || n.includes('xmas') || n.includes('spruce') || n.includes('fir')) {
+            const b = new THREE.Box3().setFromObject(o);
+            const h = b.max.y - b.min.y;
+            if (h > 4.2 && h < 25.0 && h > maxTreeH) {
+              maxTreeH = h;
+              outdoorTree = o;
+            }
+          }
+        });
+
+        // 3. ????????? ?????????? ???????? ?????? ?? ??????????? ??????? ????
+        if (outdoorTree) {
+          const tBox = new THREE.Box3().setFromObject(outdoorTree);
+          const tMin = tBox.min, tMax = tBox.max;
+          const tCenter = new THREE.Vector3();
+          tBox.getCenter(tCenter);
+          const height = Math.max(2.15, tMax.y - tMin.y);
+          const maxRadius = Math.max(1.2, Math.max(tMax.x - tMin.x, tMax.z - tMin.z) * 0.42);
+          const bulbColors = [0xffb703, 0xff4d6d, 0x38bdf8, 0x4ade80];
+          const bulbGeo = new THREE.SphereGeometry(0.05, 8, 8);
+          window.garlandBulbs = [];
+          const bulbCount = 96;
+          for (let i = 0; i < bulbCount; i++) {
+            const frac = i / bulbCount;
+            const y = tMin.y + height * (0.12 + frac * 0.82);
+            const r = maxRadius * (1.0 - frac * 0.90);
+            const theta = frac * Math.PI * 14.0;
+            const col = bulbColors[i % bulbColors.length];
+            const bMat = new THREE.MeshStandardMaterial({
+              color: col,
+              emissive: col,
+              emissiveIntensity: 2.2,
+              roughness: 0.2
+            });
+            const bulb = new THREE.Mesh(bulbGeo, bMat);
+            bulb.position.set(tCenter.x + Math.cos(theta) * r, y, tCenter.z + Math.sin(theta) * r);
+            scene.add(bulb);
+            window.garlandBulbs.push({ mesh: bulb, phase: i * 0.55 });
+          }
+          const treeGlow = new THREE.PointLight(0xffb703, 1.5, 10.0, 2.0);
+          treeGlow.position.set(tCenter.x, tMin.y + height * 0.42, tCenter.z);
+          scene.add(treeGlow);
+          window.treeGlow = treeGlow;
+        }
+
+        // 4. Сочный тёплый золотой свет под каждым уличным фонарём (38.0 при компактном радиусе 15.5м)
+        const lampSeen = new Set();
+        window.streetLampLights = [];
+        Object.values(namedObjects).forEach(obj => {
+          const n = (obj.name || '').toLowerCase();
+          if (n.includes('lamp') || n.includes('lantern') || n.includes('фонар')) {
+            const lBox = new THREE.Box3().setFromObject(obj);
+            const lCtr = new THREE.Vector3();
+            lBox.getCenter(lCtr);
+            const key = Math.round(lCtr.x) + '_' + Math.round(lCtr.z);
+            if (!lampSeen.has(key)) {
+              lampSeen.add(key);
+              const ly = Math.max(lBox.min.y + 2.1, lBox.max.y - 0.55);
+              const lampLight = new THREE.PointLight(0xffa938, 38.0, 15.5, 1.45);
+              lampLight.position.set(lCtr.x, ly, lCtr.z);
+              scene.add(lampLight);
+              window.streetLampLights.push({ light: lampLight, base: 38.0, phase: lampSeen.size * 1.9 });
+            }
+            obj.traverse(ch => {
+              if (ch.isMesh && ch.material) {
+                const ms = Array.isArray(ch.material) ? ch.material : [ch.material];
+                ms.forEach(m => {
+                  const mn = (m.name || '').toLowerCase();
+                  if (mn.includes('glass') || mn.includes('light') || mn.includes('emit') || mn.includes('bulb') || mn.includes('emissive')) {
+                    m.emissive = new THREE.Color(0xffb84d);
+                    m.emissiveIntensity = 6.5;
+                  }
+                });
+              }
+            });
+          }
+        });
+
+        // 5. Подсветка ворот и каменных стен, чтобы не проваливались в черноту
+        const gateWallSeen = new Set();
+        Object.values(namedObjects).forEach(obj => {
+          const n = (obj.name || '').toLowerCase();
+          if (n.includes('gate') || n.includes('castle door') || n.includes('rock wall') || n.includes('wall')) {
+            const box = new THREE.Box3().setFromObject(obj);
+            const ctr = new THREE.Vector3();
+            box.getCenter(ctr);
+            const key = Math.round(ctr.x / 5) + '_' + Math.round(ctr.z / 5);
+            if (!gateWallSeen.has(key) && ctr.length() > 6) {
+              gateWallSeen.add(key);
+              const wallLight = new THREE.PointLight(0x9ec5ff, 2.0, 18.0, 1.6);
+              const inward = ctr.clone().normalize().multiplyScalar(-2.4);
+              wallLight.position.set(ctr.x + inward.x, Math.max(2.6, box.max.y * 0.7), ctr.z + inward.z);
+              scene.add(wallLight);
+            }
+          }
+        });
+
+        // 6. Тёплый акцентный свет в зоне кормления (олень + сено) и у почтового ящика
+        const deerObj = namedObjects['Deer.Body'] || Object.values(namedObjects).find(o => (o.name || '').toLowerCase().includes('deer'));
+        if (deerObj) {
+          window.animatedDeer = {
+            obj: deerObj,
+            baseY: deerObj.position.y,
+            baseRotX: deerObj.rotation.x,
+            baseScaleY: deerObj.scale.y,
+            nodTimer: 0
+          };
+        }
+        if (deerObj) {
+          const dPos = new THREE.Vector3();
+          deerObj.getWorldPosition(dPos);
+          const feedLight = new THREE.PointLight(0xffcb77, 5.2, 16.0, 1.6);
+          feedLight.position.set(dPos.x, dPos.y + 1.75, dPos.z + 0.8);
+          scene.add(feedLight);
+        }
+
+        const mailObj = namedObjects['Mailbox_Post'] || Object.values(namedObjects).find(o => (o.name || '').toLowerCase().includes('mailbox'));
+        if (mailObj) {
+          const mPos = new THREE.Vector3();
+          mailObj.getWorldPosition(mPos);
+          const mailLight = new THREE.PointLight(0xffd28a, 2.4, 9.0, 1.7);
+          mailLight.position.set(mPos.x + 0.6, mPos.y + 1.9, mPos.z + 0.6);
+          scene.add(mailLight);
+        }
+
+        // 7. Тёплый огонёк внутри домашней ёлочки (внутри периметра дома у камина)
+        if (window.fireOrigin) {
+          let indoorTree = null;
+          Object.values(namedObjects).forEach(o => {
+            const n = (o.name || '').toLowerCase();
+            if (n.includes('tree') || n.includes('xmas') || n.includes('spruce') || n.includes('fir')) {
+              const p = new THREE.Vector3();
+              o.getWorldPosition(p);
+              if (p.distanceTo(window.fireOrigin) < 8.5 && o !== outdoorTree) {
+                indoorTree = o;
+              }
+            }
+          });
+          if (indoorTree) {
+            const itBox = new THREE.Box3().setFromObject(indoorTree);
+            const itCtr = new THREE.Vector3();
+            itBox.getCenter(itCtr);
+            const indoorTreeGlow = new THREE.PointLight(0xffb703, 2.6, 7.5, 1.8);
+            indoorTreeGlow.position.set(itCtr.x, itCtr.y + 0.25, itCtr.z);
+            scene.add(indoorTreeGlow);
+            window.indoorTreeGlow = indoorTreeGlow;
+          }
+        }
+
+        // 8. Плотный северный хвойный лес по периметру за сугробами (260 строгих остроконечных елей без "шляп")
+        const treeCount = 260;
+        const trunkGeo = new THREE.CylinderGeometry(0.12, 0.26, 2.4, 6);
+        const tier1Geo = new THREE.ConeGeometry(1.65, 1.95, 7);
+        const tier2Geo = new THREE.ConeGeometry(1.30, 1.75, 7);
+        const tier3Geo = new THREE.ConeGeometry(0.95, 2.8, 7);
+        const tier4Geo = new THREE.ConeGeometry(0.58, 2.3, 7);
+
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x010306, roughness: 0.98 });
+        const pineDarkMat = new THREE.MeshStandardMaterial({ color: 0x010306, roughness: 0.98 });
+        const pineFrostMat = new THREE.MeshStandardMaterial({ color: 0x02050a, roughness: 0.96 });
+
+        const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+        const tier1Inst = new THREE.InstancedMesh(tier1Geo, pineDarkMat, treeCount);
+        const tier2Inst = new THREE.InstancedMesh(tier2Geo, pineFrostMat, treeCount);
+        const tier3Inst = new THREE.InstancedMesh(tier3Geo, pineDarkMat, treeCount);
+        const tier4Inst = new THREE.InstancedMesh(tier4Geo, pineFrostMat, treeCount);
+
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < treeCount; i++) {
+          const ring = i % 4;
+          const ang = (i / treeCount) * Math.PI * 2 + (ring * 0.17) + Math.sin(i * 12.9898) * 0.08;
+          const radius = 31.0 + ring * 4.0 + ((i * 7) % 5) * 0.8;
+          const x = Math.cos(ang) * radius;
+          const z = Math.sin(ang) * radius;
+          const sc = 1.32 + ((i * 17) % 12) * 0.15;
+          const rotY = (i * 1.73) % (Math.PI * 2);
+          const leanX = Math.sin(i * 3.1) * 0.035;
+          const leanZ = Math.cos(i * 2.7) * 0.035;
+
+          dummy.position.set(x, 0.9 * sc, z);
+          dummy.rotation.set(leanX, rotY, leanZ);
+          dummy.scale.set(sc, sc * 1.15, sc);
+          dummy.updateMatrix();
+          trunkInst.setMatrixAt(i, dummy.matrix);
+
+          dummy.position.set(x, 2.7 * sc, z);
+          dummy.updateMatrix();
+          tier1Inst.setMatrixAt(i, dummy.matrix);
+
+          dummy.position.set(x, 4.4 * sc, z);
+          dummy.updateMatrix();
+          tier2Inst.setMatrixAt(i, dummy.matrix);
+
+          dummy.position.set(x, 6.0 * sc, z);
+          dummy.updateMatrix();
+          tier3Inst.setMatrixAt(i, dummy.matrix);
+
+          dummy.position.set(x, 7.4 * sc, z);
+          dummy.updateMatrix();
+          tier4Inst.setMatrixAt(i, dummy.matrix);
+        }
+        scene.add(trunkInst, tier1Inst, tier2Inst, tier3Inst, tier4Inst);
+
+        // 9. Снеговые тучи и Луна (раз в 5 минут на 20 секунд тучи расступаются, снегопад стихает и выглядывает Луна)
+        const moonGroup = new THREE.Group();
+        moonGroup.position.set(26, 36, -34);
+        const moonDisc = new THREE.Mesh(
+          new THREE.SphereGeometry(2.6, 20, 20),
+          new THREE.MeshBasicMaterial({ color: 0xeaf4ff, fog: false })
+        );
+        const moonGlowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: createSoftSprite('rgba(210,232,255,0.75)', 'rgba(140,185,245,0.18)'),
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false
+        }));
+        moonGlowSprite.scale.set(16, 16, 1);
+        moonGroup.add(moonDisc, moonGlowSprite);
+        moonGroup.visible = false;
+        scene.add(moonGroup);
+        window.moonGroup = moonGroup;
+        window.moonDisc = moonDisc;
+        window.moonGlowSprite = moonGlowSprite;
+
+        // Реалистичная бесшовная текстура ночных туч (night_clouds.png)
+        const cloudDomeTex = new THREE.TextureLoader().load('./night_clouds.png?v=1');
+        cloudDomeTex.wrapS = THREE.RepeatWrapping;
+        cloudDomeTex.wrapT = THREE.RepeatWrapping;
+        cloudDomeTex.repeat.set(3, 3);
+        const cloudMat = new THREE.MeshBasicMaterial({
+          map: cloudDomeTex,
+          color: 0x1b2c47,
+          transparent: true,
+          opacity: 0.45,
+          depthWrite: false,
+          fog: true
+        });
+        const skyCloudPlane = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), cloudMat);
+        skyCloudPlane.rotation.x = Math.PI / 2;
+        skyCloudPlane.position.y = 42;
+        scene.add(skyCloudPlane);
+        window.cloudDomeTex = cloudDomeTex;
+        window.cloudMat = cloudMat;
+        window.stormClouds = [];
+
+        // Строгий компактный бокс только внутри домика вокруг камина (радиус 1.9м по X, 2.2м по Z), чтобы у бункера и кормушки снег шёл всегда!
+        if (window.fireOrigin) {
+          window.cabinNoSnowBox = new THREE.Box3(
+            new THREE.Vector3(window.fireOrigin.x - 1.9, -1, window.fireOrigin.z - 2.2),
+            new THREE.Vector3(window.fireOrigin.x + 1.9, 5.5, window.fireOrigin.z + 2.2)
+          );
+        }
+
+    
+    const ACHIEVEMENTS = {
+      Note_1: { ru: 'Тайна под крышей', en: 'Secret Under the Roof', descRu: 'Найдена скрытая записка под свесом крыши', descEn: 'Found the hidden note under the eaves', inspect: 'note' },
+      EasterEgg_Mug: { ru: 'Контакт третьей степени', en: 'Third Kind Contact', descRu: 'Выпита зелёная жижа — получен 3D-медальон НЛО!', descEn: 'Drank the green goo — unlocked 3D UFO Medallion!', inspect: 'ufo' },
+      Rabbit_All: { ru: 'Гроза ушастых', en: 'Rabbit Wrangler', descRu: 'Собраны все сбежавшие зайцы на поляне', descEn: 'Rounded up all escaped rabbits in the clearing' },
+      Rabbit_Satire: { ru: 'Не то, чем кажется', en: 'Not What It Seems', descRu: 'Использована подсказка-маркер на последнего зайца', descEn: 'Used the hint marker to catch the last rabbit' },
+      Snowman_Done: { ru: 'Снеговик в сборе', en: 'Snowman Restored', descRu: 'Возвращены морковка и метла снеговику', descEn: 'Returned the carrot and broom to the snowman' },
+      Ach_Squats: { ru: 'Физрук на минималках', en: 'Budget PE Teacher', descRu: 'Сделано 20 приседаний подряд посреди сугробов', descEn: 'Did 20 squats in a row in the snowdrifts' },
+      Ach_Jumps: { ru: 'Заяц цирковой', en: 'Circus Bunny', descRu: 'Сделано 20 прыжков подряд на морозе', descEn: 'Did 20 jumps in a row in the freezing cold' }
+    };
+    const unlockedAch = new Set(JSON.parse(localStorage.getItem('rp3d_ach') || '[]'));
+    const updateAchBadge = () => {
+      const el = document.getElementById('ach-count');
+      if (el) el.textContent = '';
+    };
+    updateAchBadge();
+
+    window.unlockAchievement = function(id) {
+      const a = ACHIEVEMENTS[id];
+      if (!a) return;
+      if (!unlockedAch.has(id)) {
+        unlockedAch.add(id);
+        localStorage.setItem('rp3d_ach', JSON.stringify([...unlockedAch]));
+        updateAchBadge();
+        const pop = document.getElementById('ach-popup');
+        document.getElementById('ach-title').textContent = currentLang === 'ru' ? a.ru : a.en;
+        document.getElementById('ach-desc').textContent = currentLang === 'ru' ? a.descRu : a.descEn;
+        pop.style.display = 'block';
+        clearTimeout(window.achTimer);
+        window.achTimer = setTimeout(() => { pop.style.display = 'none'; }, 4800);
+      }
+      if (a.inspect) open3DInspect(a.inspect);
+    }
+
+    function open3DInspect(kind) {
+      const modal = document.getElementById('inspect-modal');
+      const titleEl = document.getElementById('inspect-title');
+      const loreEl = document.getElementById('inspect-lore');
+      const canvas = document.getElementById('inspect-canvas');
+      document.exitPointerLock?.();
+      modal.style.display = 'flex';
+
+      if (kind === 'ufo') {
+        titleEl.textContent = currentLang === 'ru' ? '🛸 3D-Медальон НЛО (Артефакт №1)' : '🛸 3D UFO Medallion (Artifact #1)';
+        loreEl.textContent = currentLang === 'ru'
+          ? 'Переливающийся медальон с мини-тарелкой внутри. Голос в голове шепчет: «А что если нажать на него в следующей главе?..»'
+          : 'An iridescent medallion with a mini saucer inside. A voice whispers: "What if you press it in the next chapter?.."';
+      } else {
+        titleEl.textContent = currentLang === 'ru' ? '📜 Записка из-под крыши (Note_1)' : '📜 Note from Under the Roof (Note_1)';
+        loreEl.textContent = currentLang === 'ru'
+          ? 'На обороте скетч бункера и подпись: «Не верь оленю, он сожрал всё сено. Код от гермодвери знает только Тёма».'
+          : 'On the back is a bunker sketch: "Don’t trust the reindeer, he ate all the hay. Only Tema knows the blast door code."';
+      }
+
+      if (!window.inspectRenderer) {
+        window.inspectRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        canvas.width = 560; canvas.height = 420; window.inspectRenderer.setSize(560, 420);
+        window.inspectScene = new THREE.Scene();
+        window.inspectCam = new THREE.PerspectiveCamera(40, 560 / 420, 0.1, 20);
+        window.inspectCam.position.set(0, 0.4, 3.2);
+        window.inspectCam.lookAt(0, 0, 0);
+        const keyLight = new THREE.DirectionalLight(0xffffff, 2.8);
+        keyLight.position.set(2.5, 4, 4);
+        const rimLight = new THREE.DirectionalLight(0xffccd5, 2.2);
+        rimLight.position.set(-3, 2, -3);
+        const warmFill = new THREE.PointLight(0xfbbf24, 2.4, 12);
+        warmFill.position.set(-2.5, -2, 3);
+        const topSpot = new THREE.PointLight(0xe0f2fe, 2.0, 12);
+        topSpot.position.set(0, 3.5, 2);
+        window.inspectScene.add(keyLight, rimLight, warmFill, topSpot, new THREE.AmbientLight(0xffffff, 0.45));
+      }
+      if (window.inspectMesh) window.inspectScene.remove(window.inspectMesh);
+
+      const grp = new THREE.Group();
+      if (kind === 'ufo') {
+        const attachModel = (model) => {
+          const clone = model.clone();
+          clone.traverse((child) => {
+            if (!child.isMesh) return;
+            const n = (child.name || '').toLowerCase();
+            if (n.includes('icosphere') || n.includes('crystal')) {
+              child.material = new THREE.MeshPhysicalMaterial({
+                color: 0x5c0614,
+                emissive: 0x220208,
+                emissiveIntensity: 0.35,
+                roughness: 0.06,
+                metalness: 0.12,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.04,
+                reflectivity: 1.0,
+                transparent: true,
+                opacity: 0.44,
+                flatShading: true,
+                depthWrite: false,
+                side: THREE.DoubleSide
+              });
+              child.renderOrder = 2;
+              const edges = new THREE.EdgesGeometry(child.geometry, 24);
+              const edgeLines = new THREE.LineSegments(
+                edges,
+                new THREE.LineBasicMaterial({ color: 0x3b040e, transparent: true, opacity: 0.16 })
+              );
+              edgeLines.renderOrder = 3;
+              child.add(edgeLines);
+            } else if (n.includes('torus') || n.includes('frame') || n.includes('gold')) {
+              child.renderOrder = 0;
+              child.material = new THREE.MeshStandardMaterial({
+                color: 0xfbbf24,
+                emissive: 0x78350f,
+                emissiveIntensity: 0.25,
+                metalness: 0.88,
+                roughness: 0.2
+              });
+            } else {
+              const mats = Array.isArray(child.material) ? child.material : [child.material];
+              mats.forEach((m) => {
+                if (m && m.transparent) {
+                  m.depthWrite = false;
+                  child.renderOrder = 1;
+                }
+              });
+            }
+          });
+          const box = new THREE.Box3().setFromObject(clone);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+          const maxDim = Math.max(size.x, size.y, size.z) || 1;
+          const scale = 2.05 / maxDim;
+          clone.scale.setScalar(scale);
+          clone.position.sub(center.multiplyScalar(scale));
+          grp.add(clone);
+        };
+        if (window.ufoMedallionCache) {
+          attachModel(window.ufoMedallionCache);
+        } else {
+          const loader = new GLTFLoader();
+          loader.load('./ufo_medallion.glb?v=2', (gltf) => {
+            window.ufoMedallionCache = gltf.scene;
+            attachModel(gltf.scene);
+          }, undefined, (err) => console.error('UFO GLB load error:', err));
+        }
+      } else {
+        const paper = new THREE.Mesh(
+          new THREE.BoxGeometry(1.3, 1.7, 0.04),
+          new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 })
+        );
+        grp.add(paper);
+      }
+      window.inspectMesh = grp;
+      window.inspectScene.add(grp);
+
+      let dragging = false, prevX = 0, prevY = 0;
+      canvas.onpointerdown = (e) => { dragging = true; prevX = e.clientX; prevY = e.clientY; };
+      window.onpointerup = () => { dragging = false; };
+      canvas.onpointermove = (e) => {
+        if (!dragging || !window.inspectMesh) return;
+        window.inspectMesh.rotation.y += (e.clientX - prevX) * 0.015;
+        window.inspectMesh.rotation.x += (e.clientY - prevY) * 0.015;
+        prevX = e.clientX; prevY = e.clientY;
+      };
+      const renderInspect = () => {
+        if (modal.style.display === 'none') return;
+        if (!dragging && window.inspectMesh) window.inspectMesh.rotation.y += 0.012;
+        window.inspectRenderer.render(window.inspectScene, window.inspectCam);
+        requestAnimationFrame(renderInspect);
+      };
+      renderInspect();
+    }
+
+    document.getElementById('inspect-close')?.addEventListener('click', () => {
+      document.getElementById('inspect-modal').style.display = 'none';
+      if (gameStarted && !isTouch) renderer.domElement.requestPointerLock?.();
+    });
+    document.getElementById('hud-ach-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      open3DInspect(unlockedAch.has('EasterEgg_Mug') ? 'ufo' : 'note');
+    });
+
+    window.interactables = [];
+        const addInteract = (objName, radius, ruTitle, enTitle, ruText, enText, achId) => {
+          const o = namedObjects[objName];
+          if (o) {
+            const wp = new THREE.Vector3();
+            o.getWorldPosition(wp);
+            window.interactables.push({ id: achId || objName, obj: o, pos: wp, radius, ruTitle, enTitle, ruText, enText });
+          }
+        };
+        addInteract('Note_1', 1.85, '[E] Прочитать записку', '[E] Read Note', '«Олень сожрал всё сено, Санта опять где-то задерживается, а дверь в бункер лучше не трогать...»', '"The reindeer ate all the hay, Santa is running late again, and you better leave the bunker door alone..."');
+        addInteract('Snowman_Broom', 1.85, '[E] Осмотреть снеговика', '[E] Inspect Snowman', 'Снеговик с метлой: «Ну и мороз, даже морковка задубела!»', 'Snowman with a broom: "Freezing cold out here, even my carrot is stiff!"');
+        addInteract('Snowman_Quest', 1.95, '[E] Поговорить со снеговиком', '[E] Talk to Snowman', 'Квест: найди потерянную морковку и метлу для снеговика!', 'Quest: Find the lost carrot and broom for the snowman!');
+        addInteract('Bunker_WoodDoor', 2.15, '[E] Дверь бункера', '[E] Bunker Door', 'Массивная дверь с рождественскими венками. За ней гудит старый реактор...', 'Heavy door with Christmas wreaths. An old reactor hums behind it...');
+        addInteract('Mansion Door', 2.15, '[E] Дверь бункера', '[E] Bunker Door', 'Массивная дверь с рождественскими венками. За ней гудит старый реактор...', 'Heavy door with Christmas wreaths. An old reactor hums behind it...');
+        addInteract('EasterEgg_Mug', 1.75, '[E] Подозрительная кружка', '[E] Suspicious Mug', 'Внутри булькает зелёная жижа... Кажется, над лесом пролетело НЛО!', 'Green goo is bubbling inside... Wait, did a UFO just fly over the forest?!');
+        addInteract('EasterEgg_Rad', 1.85, '[E] Бочки с отходами', '[E] Radioactive Barrels', 'Счётчик Гейгера трещит: «3.6 рентген — не отлично, но и не ужасно!»', 'Geiger counter clicks: "3.6 Roentgen — not great, not terrible!"');
+        // ????????????? ??????? ? ???? (?????????? ??? ???????? ???-????? ? ???????)
+        const benchObj = Object.values(namedObjects).find(o => {
+          const n = (o.name || '').toLowerCase();
+          return n.includes('bench') || n.includes('????') || n.includes('????');
+        });
+        if (benchObj) {
+          const bBox = new THREE.Box3().setFromObject(benchObj);
+          const bPos = new THREE.Vector3();
+          bBox.getCenter(bPos);
+          bPos.y = bBox.min.y;
+          window.benchSitPos = bPos.clone();
+          let nearestLampPos = null;
+          let bestDist = Infinity;
+          Object.values(namedObjects).forEach(o => {
+            const n = (o.name || '').toLowerCase();
+            if (n.includes('lamp') || n.includes('lantern') || n.includes('фонар')) {
+              const lBox = new THREE.Box3().setFromObject(o);
+              const lp = new THREE.Vector3();
+              lBox.getCenter(lp);
+              // Точно уровень плафонов фонаря (чуть выше середины столба)
+              lp.y = lBox.min.y + (lBox.max.y - lBox.min.y) * 0.76;
+              const d = Math.hypot(lp.x - bPos.x, lp.z - bPos.z);
+              if (d < bestDist && d > 1.0) { bestDist = d; nearestLampPos = lp; }
+            }
+          });
+          window.benchLampTarget = nearestLampPos;
+          window.interactables.push({
+            id: 'Bench_Cutscene',
+            obj: benchObj,
+            pos: bPos,
+            radius: 1.85,
+            ruTitle: '[E] Присесть на лавочку',
+            enTitle: '[E] Sit on the Bench',
+            ruText: '...',
+            enText: '...'
+          });
+        }
+        addInteract('Entry_gate', 2.25, '[E] Главные ворота', '[E] Main Gates', 'Ворота закрыты наглухо. Обратного пути нет, пока не раскроешь тайны поляны!', 'The gates are locked tight. No turning back until you uncover the clearing secrets!');
+
+        // Мини-квест со сбором зайцев (Rabbit_1, Rabbit_2, Rabbit_3) + подсказка-маркер через 60 сек
+        window.rabbitsFound = 0;
+        window.rabbitQuestStarted = false;
+        window.rabbitHintUsed = false;
+        window.escapedRabbits = [];
+        ['Rabbit_1', 'Rabbit_2', 'Rabbit_3'].forEach(rName => {
+          const rObj = namedObjects[rName];
+          if (rObj) {
+            window.escapedRabbits.push(rObj);
+            const wp = new THREE.Vector3();
+            rObj.getWorldPosition(wp);
+            window.interactables.push({
+              id: 'Catch_' + rName,
+              obj: rObj,
+              pos: wp,
+              radius: 1.75,
+              ruTitle: '[E] Поймать зайца',
+              enTitle: '[E] Catch Rabbit',
+              ruText: 'Заяц пойман! Осталось найти ещё: ',
+              enText: 'Rabbit caught! Remaining: '
+            });
+          }
+        });
+
+        addInteract('Rabbit_Quest', 1.85, '[E] Кроличья банда', '[E] Rabbit Gang', 'Вожак кроликов: «Морковку гони, или дальше в лес не пустим!»', 'Rabbit leader: "Hand over the carrot, or you ain’t passing!"', 'Rabbit_Quest');
+        addInteract('Deer.Body', 2.0, '[E] Лесной олень', '[E] Forest Reindeer', 'Олень жуёт сено и подозрительно косится на бункер...', 'The reindeer chews hay and eyes the bunker suspiciously...', 'Deer_Easter');
+        const mbObj = namedObjects['Mailbox_Post'] || Object.values(namedObjects).find(o => (o.name || '').toLowerCase().includes('mailbox'));
+        if (mbObj) {
+          const mbPos = new THREE.Vector3();
+          mbObj.getWorldPosition(mbPos);
+          window.interactables.push({
+            id: 'Mailbox_Erkki',
+            obj: mbObj,
+            pos: mbPos,
+            radius: 1.85,
+            ruTitle: '[E] Проверить почтовый ящик (ERKKI)',
+            enTitle: '[E] Check Mailbox (ERKKI)',
+            ruText: 'На ящике стикер «HELLO MY NAME IS ERKKI». Внутри пачка старых конвертов со штампом бункера...',
+            enText: 'A vinyl sticker reads "HELLO MY NAME IS ERKKI". Inside is a stack of old envelopes stamped by the bunker...'
+          });
+        }
+        addInteract('EasterEgg', 1.75, '[E] Подарок под ёлкой', '[E] Gift Under the Tree', 'Внутри записка от автора: «Добро пожаловать в Зимнюю Аномалию!»', 'A note inside: "Welcome to Winter Anomaly!"', 'EasterEgg');
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const pct = Math.round((xhr.loaded / xhr.total) * 100);
+          loadStatus.textContent = (currentLang === 'ru' ? 'Загрузка scene.glb: ' + pct + '%' : 'Loading scene.glb: ' + pct + '%');
+        }
+      },
+      (err) => {
+        console.error('Ошибка загрузки scene.glb:', err);
+        loadStatus.textContent = 'Ошибка загрузки scene.glb — проверь F12';
+      }
+    );
+
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const keys = {};
+    let isZooming = false;
+    let gameStarted = false;
+
+    function unstuckPlayer() { window.benchCutsceneActive = false;
+            window.stopBenchPostPunk?.();
+      camera.position.set(21.5, baseEyeHeight, 0.0);
+      window.groundHeight = 0.0;
+      jumpOffset = 0;
+      jumpVel = 0;
+      isGrounded = true;
+    }
+    document.getElementById('hud-unstuck')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      unstuckPlayer();
+    });
+
+    window.jumpStreak = 0;
+    window.lastJumpAt = 0;
+    function triggerJump() {
+      if (gameStarted && isGrounded) {
+        jumpVel = 4.6;
+        isGrounded = false;
+        window.playJumpSound?.();
+
+        const nowMs = performance.now();
+        if (nowMs - window.lastJumpAt < 3500) {
+          window.jumpStreak++;
+        } else {
+          window.jumpStreak = 1;
+        }
+        window.lastJumpAt = nowMs;
+
+        if (window.jumpStreak === 20) {
+          const toast = document.getElementById('story-toast');
+          if (toast) {
+            toast.textContent = currentLang === 'ru'
+              ? '🗣️ «Я тебе заяц цирковой, что ли? Иди нахер, без обид!»'
+              : '🗣️ "What am I, a circus bunny to you? Fuck off, no offense!"';
+            if (window.boundaryEditorActive) toast.style.display = 'block';
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 6000);
+          }
+          window.playVoiceLine?.('voice_jump.mp3');
+          window.unlockAchievement?.('Ach_Jumps');
+        }
+      }
+    }
+
+    const startScreen = document.getElementById('start-screen');
+    const crosshair = document.getElementById('crosshair');
+    const hudTop = document.getElementById('hud-top');
+    const zoomBtn = document.getElementById('zoom-btn');
+    const joyZone = document.getElementById('joy-zone');
+
+    // === ОБЪЁМНЫЙ 3D-ЗВУК (Web Audio API: Камин, Бункер, Ветер/Шквал, Хруст шагов) ===
+    window.audioMuted = false;
+    window.init3DAudio = function() {
+      if (window.audioCtx) {
+        if (window.audioCtx.state === 'suspended') window.audioCtx.resume();
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      window.audioCtx = ctx;
+
+      const masterGain = ctx.createGain();
+      masterGain.gain.value = window.audioMuted ? 0 : 1.65;
+      masterGain.connect(ctx.destination);
+      window.masterGain = masterGain;
+
+      // Создаём 4-секундный буфер розового/белого шума для ветра, огня и шагов
+      const sr = ctx.sampleRate;
+      const noiseLen = sr * 4;
+      const noiseBuf = ctx.createBuffer(1, noiseLen, sr);
+      const data = noiseBuf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < noiseLen; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.1538520;
+        b3 = 0.86650 * b3 + white * 0.3104856;
+        b4 = 0.55000 * b4 + white * 0.5329522;
+        b5 = -0.7616 * b5 - white * 0.0168980;
+        data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.04;
+        b6 = white * 0.115926;
+      }
+      window.noiseBuf = noiseBuf;
+
+      // 1. Ночной ветер + рёв шквала
+      const windSrc = ctx.createBufferSource();
+      windSrc.buffer = noiseBuf;
+      windSrc.loop = true;
+      const windFilter = ctx.createBiquadFilter();
+      windFilter.type = 'bandpass';
+      windFilter.frequency.value = 260;
+      windFilter.Q.value = 2.4;
+      const windGain = ctx.createGain();
+      windGain.gain.value = 0.18;
+      windSrc.connect(windFilter);
+      windFilter.connect(windGain);
+      windGain.connect(masterGain);
+      windSrc.start();
+      window.windFilter = windFilter;
+      window.windGain = windGain;
+
+      // 2. Пространственный 3D-камин (PannerNode в точке fireOrigin)
+      if (window.fireOrigin) {
+        const firePanner = ctx.createPanner();
+        firePanner.panningModel = 'HRTF';
+        firePanner.distanceModel = 'inverse';
+        firePanner.refDistance = 1.5;
+        firePanner.maxDistance = 16;
+        firePanner.rolloffFactor = 1.8;
+        firePanner.positionX.value = window.fireOrigin.x;
+        firePanner.positionY.value = window.fireOrigin.y + 0.3;
+        firePanner.positionZ.value = window.fireOrigin.z;
+
+        const fireSrc = ctx.createBufferSource();
+        fireSrc.buffer = noiseBuf;
+        fireSrc.loop = true;
+        const fireFilter = ctx.createBiquadFilter();
+        fireFilter.type = 'lowpass';
+        fireFilter.frequency.value = 420;
+        const fireGain = ctx.createGain();
+        fireGain.gain.value = 0.55;
+        fireSrc.connect(fireFilter);
+        fireFilter.connect(fireGain);
+        fireGain.connect(firePanner);
+        firePanner.connect(masterGain);
+        fireSrc.start();
+        window.firePanner = firePanner;
+        window.fireGainNode = fireGain;
+      }
+
+      // 3. Пространственный 3D-гул реактора у двери бункера
+      const bunkerObj = namedObjects['Bunker_WoodDoor'] || namedObjects['Mansion Door'];
+      if (bunkerObj) {
+        const bp = new THREE.Vector3();
+        bunkerObj.getWorldPosition(bp);
+        const bunkerPanner = ctx.createPanner();
+        bunkerPanner.panningModel = 'HRTF';
+        bunkerPanner.distanceModel = 'linear';
+        bunkerPanner.refDistance = 0.5;
+        bunkerPanner.maxDistance = 3.2;
+        bunkerPanner.rolloffFactor = 1.0;
+        bunkerPanner.positionX.value = bp.x;
+        bunkerPanner.positionY.value = bp.y + 1.2;
+        bunkerPanner.positionZ.value = bp.z;
+
+        const osc1 = ctx.createOscillator();
+        osc1.type = 'sawtooth';
+        osc1.frequency.value = 54;
+        const osc2 = ctx.createOscillator();
+        osc2.type = 'sine';
+        osc2.frequency.value = 108;
+        const bFilter = ctx.createBiquadFilter();
+        bFilter.type = 'lowpass';
+        bFilter.frequency.value = 145;
+        const bGain = ctx.createGain();
+        bGain.gain.value = 0.088;
+
+        osc1.connect(bFilter);
+        osc2.connect(bFilter);
+        bFilter.connect(bGain);
+        bGain.connect(bunkerPanner);
+        bunkerPanner.connect(masterGain);
+        osc1.start();
+        osc2.start();
+      }
+
+      // 4. Ностальгический ретро-синт / дрим-поп эмбиент в духе меланхоличного синтвейва (тихо и тепло на фоне)
+      const synthBus = ctx.createGain();
+      synthBus.gain.value = 0.034;
+      window.mainSynthBus = synthBus;
+
+      // Постпанк-плеер специально для кат-сцены на лавочке (./audio/postpunk.mp3 + встроенный холодный постпанк-рифф)
+      window.benchPostPunkAudio = null;
+
+      window.startBenchPostPunk = function() {
+        if (!window.audioCtx || window.audioMuted) return;
+        const c = window.audioCtx;
+        if (window.mainSynthBus) window.mainSynthBus.gain.setTargetAtTime(0.002, c.currentTime, 0.3);
+        window.stopBenchPostPunk();
+
+        const ppGain = c.createGain();
+        ppGain.gain.setValueAtTime(0.001, c.currentTime);
+        ppGain.gain.linearRampToValueAtTime(0.24, c.currentTime + 0.8);
+        ppGain.connect(masterGain);
+        window.ppMasterGain = ppGain;
+
+        if (window.postPunkBuffer) {
+          const src = c.createBufferSource();
+          src.buffer = window.postPunkBuffer;
+          src.loop = true;
+          src.connect(ppGain);
+          src.start();
+          window.ppFileSrc = src;
+          return;
+        }
+
+        // Встроенный холодный постпанк-бас + хорус-гитара (если файл postpunk.mp3 ещё не положен в папку audio/)
+        const riffNotes = [
+          82.41, 82.41, 98.00, 110.00, 98.00, 82.41, 73.42, 82.41, // Em
+          65.41, 65.41, 82.41, 98.00,  82.41, 65.41, 73.42, 65.41, // C
+          73.42, 73.42, 87.31, 110.00, 98.00, 87.31, 73.42, 65.41, // D/Dm
+          61.74, 61.74, 73.42, 92.50,  82.41, 73.42, 61.74, 55.00  // Bm
+        ];
+        let step = 0;
+        const playStep = () => {
+          if (!window.benchCutsceneActive || !window.audioCtx || window.audioMuted) return;
+          const now = c.currentTime;
+          const freq = riffNotes[step % riffNotes.length];
+
+          // Плотный постпанк-бас (sawtooth + lowpass)
+          const bass = c.createOscillator();
+          bass.type = 'sawtooth';
+          bass.frequency.setValueAtTime(freq, now);
+          const blp = c.createBiquadFilter();
+          blp.type = 'lowpass';
+          blp.frequency.setValueAtTime(460, now);
+          blp.frequency.exponentialRampToValueAtTime(190, now + 0.24);
+          const bg = c.createGain();
+          bg.gain.setValueAtTime(0.001, now);
+          bg.gain.linearRampToValueAtTime(0.42, now + 0.015);
+          bg.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+          bass.connect(blp);
+          blp.connect(bg);
+          bg.connect(ppGain);
+          bass.start(now);
+          bass.stop(now + 0.28);
+
+          // Звенящая хорус-гитара на октаву выше
+          if (step % 2 === 0) {
+            [freq * 4, freq * 4 * 1.006].forEach(gf => {
+              const gOsc = c.createOscillator();
+              gOsc.type = 'triangle';
+              gOsc.frequency.setValueAtTime(gf, now);
+              const gg = c.createGain();
+              gg.gain.setValueAtTime(0.001, now);
+              gg.gain.linearRampToValueAtTime(0.14, now + 0.02);
+              gg.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+              gOsc.connect(gg);
+              gg.connect(ppGain);
+              gOsc.start(now);
+              gOsc.stop(now + 0.5);
+            });
+          }
+          step++;
+          window.ppTimer = setTimeout(playStep, 260);
+        };
+        playStep();
+      };
+
+      window.stopBenchPostPunk = function() {
+        if (window.ppTimer) { clearTimeout(window.ppTimer); window.ppTimer = null; }
+        if (window.ppFileSrc) { try { window.ppFileSrc.stop(); } catch(e){} window.ppFileSrc = null; }
+        if (window.mainSynthBus && window.audioCtx) {
+          window.mainSynthBus.gain.setTargetAtTime(0.034, window.audioCtx.currentTime, 0.4);
+        }
+      };
+      const warmLp = ctx.createBiquadFilter();
+      warmLp.type = 'lowpass';
+      warmLp.frequency.value = 540;
+      warmLp.Q.value = 0.9;
+      warmLp.connect(synthBus);
+      synthBus.connect(masterGain);
+
+      // Меланхоличная ностальгическая прогрессия (F#m7 -> Dmaj7 -> A -> E6, медленно и воздушно)
+      const prog = [
+        { bass: 92.50,  pad: [185.00, 220.00, 277.18, 329.63], lead: [440.00, 415.30, 329.63, 277.18] },
+        { bass: 73.42,  pad: [146.83, 220.00, 277.18, 329.63], lead: [369.99, 329.63, 277.18, 220.00] },
+        { bass: 110.00, pad: [164.81, 220.00, 277.18, 329.63], lead: [329.63, 369.99, 415.30, 440.00] },
+        { bass: 82.41,  pad: [164.81, 207.65, 246.94, 329.63], lead: [415.30, 369.99, 329.63, 246.94] }
+      ];
+      let barIdx = 0;
+
+      const playSynthBar = () => {
+        if (!window.audioCtx) return;
+        const barDur = 5.4; // медленный, задумчивый темп ~88 BPM
+        if (!window.audioMuted) {
+          const now = ctx.currentTime;
+          const chord = prog[barIdx % prog.length];
+
+          // Мягкий глубокий бас
+          const bassOsc = ctx.createOscillator();
+          bassOsc.type = 'sine';
+          bassOsc.frequency.setValueAtTime(chord.bass, now);
+          const bassG = ctx.createGain();
+          bassG.gain.setValueAtTime(0.0001, now);
+          bassG.gain.linearRampToValueAtTime(0.55, now + 0.6);
+          bassG.gain.setValueAtTime(0.55, now + barDur - 0.8);
+          bassG.gain.exponentialRampToValueAtTime(0.0001, now + barDur + 0.2);
+          bassOsc.connect(bassG);
+          bassG.connect(warmLp);
+          bassOsc.start(now);
+          bassOsc.stop(now + barDur + 0.25);
+
+          // Тёплый аналоговый синт-пэд с лёгким хорус-детюном
+          chord.pad.forEach((f, idx) => {
+            [-7, 7].forEach((det) => {
+              const osc = ctx.createOscillator();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(f, now);
+              osc.detune.setValueAtTime(det + idx * 1.5, now);
+
+              const pg = ctx.createGain();
+              pg.gain.setValueAtTime(0.0001, now);
+              pg.gain.linearRampToValueAtTime(0.11, now + 1.1);
+              pg.gain.setValueAtTime(0.11, now + barDur - 1.1);
+              pg.gain.exponentialRampToValueAtTime(0.0001, now + barDur + 0.3);
+
+              osc.connect(pg);
+              pg.connect(warmLp);
+              osc.start(now);
+              osc.stop(now + barDur + 0.35);
+            });
+          });
+
+          // Тихий ностальгический перебор (мелодия на 4 мягкие ноты за такт)
+          const stepDur = barDur / 4.0;
+          chord.lead.forEach((lf, nIdx) => {
+            const t0 = now + nIdx * stepDur + 0.15;
+            const lOsc = ctx.createOscillator();
+            lOsc.type = 'sine';
+            lOsc.frequency.setValueAtTime(lf, t0);
+            lOsc.detune.setValueAtTime(4, t0);
+
+            const lg = ctx.createGain();
+            lg.gain.setValueAtTime(0.0001, t0);
+            lg.gain.linearRampToValueAtTime(0.22, t0 + 0.18);
+            lg.gain.exponentialRampToValueAtTime(0.0001, t0 + stepDur * 1.45);
+
+            lOsc.connect(lg);
+            lg.connect(warmLp);
+            lOsc.start(t0);
+            lOsc.stop(t0 + stepDur * 1.5);
+          });
+        }
+        barIdx++;
+        window.musicBoxTimer = setTimeout(playSynthBar, 5400);
+      };
+      window.musicBoxTimer = setTimeout(playSynthBar, 1200);
+    };
+
+    window.playVoiceLine = function(fileName) {
+      if (window.audioMuted) return;
+      try {
+        if (window.currentVoiceAudio) {
+          window.currentVoiceAudio.pause();
+          window.currentVoiceAudio = null;
+        }
+        const a = new Audio('./audio/' + fileName);
+        a.volume = 1.0;
+        a.play().catch(() => {});
+        window.currentVoiceAudio = a;
+      } catch (e) {}
+    };
+
+    window.playJumpSound = function() {
+      const ctx = window.audioCtx;
+      if (!ctx || window.audioMuted || !window.noiseBuf) return;
+      const now = ctx.currentTime;
+      const rOff = Math.random() * 2.5;
+
+      // Сухой резкий отрыв ботинка от снежного наста + шелест одежды (без синусоидного "булька"!)
+      const src = ctx.createBufferSource();
+      src.buffer = window.noiseBuf;
+      src.playbackRate.value = 1.25 + Math.random() * 0.2;
+
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 380;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(750, now);
+      bp.frequency.linearRampToValueAtTime(1350, now + 0.11);
+      bp.Q.value = 1.3;
+
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.001, now);
+      ng.gain.linearRampToValueAtTime(0.42, now + 0.014);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+
+      src.connect(hp);
+      hp.connect(bp);
+      bp.connect(ng);
+      ng.connect(window.masterGain);
+      src.start(now, rOff, 0.14);
+    };
+
+    window.playLandSound = function() {
+      const ctx = window.audioCtx;
+      if (!ctx || window.audioMuted || !window.noiseBuf) return;
+      const now = ctx.currentTime;
+      const rOff = Math.random() * 2.2;
+
+      // 1. Тяжёлый низкочастотный глухой удар приземления обеими ногами в сугроб (через отфильтрованный шум)
+      const impactSrc = ctx.createBufferSource();
+      impactSrc.buffer = window.noiseBuf;
+      impactSrc.playbackRate.value = 0.42;
+
+      const impactLp = ctx.createBiquadFilter();
+      impactLp.type = 'lowpass';
+      impactLp.frequency.value = 210;
+
+      const impactGain = ctx.createGain();
+      impactGain.gain.setValueAtTime(0.001, now);
+      impactGain.gain.linearRampToValueAtTime(0.68, now + 0.012);
+      impactGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+      impactSrc.connect(impactLp);
+      impactLp.connect(impactGain);
+      impactGain.connect(window.masterGain);
+      impactSrc.start(now, rOff, 0.17);
+
+      // 2. Плотный двойной хруст проседающего снега под весом тела
+      const crunchSrc = ctx.createBufferSource();
+      crunchSrc.buffer = window.noiseBuf;
+      crunchSrc.playbackRate.value = 0.88 + Math.random() * 0.14;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(620, now + 0.02);
+      bp.frequency.linearRampToValueAtTime(920, now + 0.18);
+      bp.Q.value = 2.0;
+
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.001, now);
+      ng.gain.linearRampToValueAtTime(0.55, now + 0.04);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+
+      crunchSrc.connect(bp);
+      bp.connect(ng);
+      ng.connect(window.masterGain);
+      crunchSrc.start(now + 0.015, (rOff + 0.7) % 1.75, 0.28);
+    };
+
+    window.lastStepTime = 0;
+    window.playFootstepSound = function() {
+      const ctx = window.audioCtx;
+      if (!ctx || window.audioMuted || !window.noiseBuf) return;
+      const nowPerf = performance.now();
+      if (nowPerf - window.lastStepTime < 520) return;
+      window.lastStepTime = nowPerf;
+
+      const now = ctx.currentTime;
+      const randOffset = Math.random() * 2.6;
+
+      // Этап 1 (0.00 - 0.08с): лёгкий глухой шаг подошвы о снег (без резкого синус-баса)
+      const softSrc = ctx.createBufferSource();
+      softSrc.buffer = window.noiseBuf;
+      softSrc.playbackRate.value = 0.55 + Math.random() * 0.12;
+
+      const softLp = ctx.createBiquadFilter();
+      softLp.type = 'lowpass';
+      softLp.frequency.value = 230 + Math.random() * 40;
+
+      const softGain = ctx.createGain();
+      softGain.gain.setValueAtTime(0.001, now);
+      softGain.gain.linearRampToValueAtTime(0.28, now + 0.015);
+      softGain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+
+      softSrc.connect(softLp);
+      softLp.connect(softGain);
+      softGain.connect(window.masterGain);
+      softSrc.start(now, randOffset, 0.11);
+
+      // Этап 2 (0.045 - 0.29с): естественный скрип и сжатие мороженого снега сразу после постановки ноги
+      const squeakSrc = ctx.createBufferSource();
+      squeakSrc.buffer = window.noiseBuf;
+      squeakSrc.playbackRate.value = 0.85 + Math.random() * 0.22;
+
+      const squeakBp = ctx.createBiquadFilter();
+      squeakBp.type = 'bandpass';
+      const startFreq = 610 + Math.random() * 110;
+      squeakBp.frequency.setValueAtTime(startFreq, now + 0.04);
+      squeakBp.frequency.linearRampToValueAtTime(startFreq + 220, now + 0.16);
+      squeakBp.Q.value = 2.6;
+
+      const squeakLp = ctx.createBiquadFilter();
+      squeakLp.type = 'lowpass';
+      squeakLp.frequency.value = 1280;
+
+      const squeakGain = ctx.createGain();
+      squeakGain.gain.setValueAtTime(0.0001, now);
+      squeakGain.gain.setValueAtTime(0.001, now + 0.038);
+      squeakGain.gain.linearRampToValueAtTime(0.36, now + 0.085);
+      squeakGain.gain.linearRampToValueAtTime(0.22, now + 0.17);
+      squeakGain.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
+
+      squeakSrc.connect(squeakBp);
+      squeakBp.connect(squeakLp);
+      squeakLp.connect(squeakGain);
+      squeakGain.connect(window.masterGain);
+      squeakSrc.start(now + 0.035, (randOffset + 0.4) % 1.75, 0.28);
+    };
+
+    window.playFireCrackle = function() {
+      const ctx = window.audioCtx;
+      if (!ctx || window.audioMuted || !window.firePanner || !window.noiseBuf) return;
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = window.noiseBuf;
+      src.playbackRate.value = 1.8 + Math.random() * 0.8;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 1800 + Math.random() * 1200;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.32, now + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      src.connect(hp);
+      hp.connect(g);
+      g.connect(window.firePanner);
+      src.start(now, Math.random() * 1.75, 0.06);
+    };
+
+    document.getElementById('hud-sound')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.init3DAudio();
+      window.audioMuted = !window.audioMuted;
+      const btn = document.getElementById('hud-sound');
+      if (btn) btn.textContent = window.audioMuted ? '🔇' : '🔊';
+      if (window.masterGain && window.audioCtx) {
+        window.masterGain.gain.setTargetAtTime(window.audioMuted ? 0 : 1.65, window.audioCtx.currentTime, 0.05);
+      }
+    });
+
+        playBtn.addEventListener('click', () => {
+      window.init3DAudio();
+      gameStarted = true;
+      startScreen.style.display = 'none';
+      crosshair.style.display = 'block';
+      hudTop.style.display = 'flex';
+      zoomBtn.style.display = 'flex';
+      if (isTouch) {
+        joyZone.style.display = 'block';
+        const mJump = document.getElementById('mobile-jump-btn');
+        if (mJump) mJump.style.display = 'flex';
+      } else {
+        renderer.domElement.requestPointerLock?.();
+      }
+    });
+
+    renderer.domElement.addEventListener('click', () => {
+      if (gameStarted && !isTouch && document.pointerLockElement !== renderer.domElement) {
+        renderer.domElement.requestPointerLock?.();
+      }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!gameStarted || document.pointerLockElement !== renderer.domElement) return;
+      const sens = isZooming ? 0.0009 : 0.0022;
+      yaw -= e.movementX * sens;
+      pitch -= e.movementY * sens;
+      pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+    });
+
+    window.squatStreak = 0;
+    window.lastSquatAt = 0;
+    window.addEventListener('keydown', (e) => {
+      const wasDown = !!keys[e.code];
+      keys[e.code] = true;
+      if (!wasDown && gameStarted && (e.code === 'KeyC' || e.code === 'ControlLeft' || e.code === 'ControlRight')) {
+        const nowMs = performance.now();
+        if (nowMs - window.lastSquatAt < 3500) {
+          window.squatStreak++;
+        } else {
+          window.squatStreak = 1;
+        }
+        window.lastSquatAt = nowMs;
+
+        if (window.squatStreak === 20) {
+          const toast = document.getElementById('story-toast');
+          if (toast) {
+            toast.textContent = currentLang === 'ru'
+              ? '🗣️ «Ты там не устал по присяду пальцем тыкать?»'
+              : '🗣️ "Aren’t you tired of mashing that crouch button yet?"';
+            if (window.boundaryEditorActive) toast.style.display = 'block';
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 6000);
+          }
+          window.playVoiceLine?.('voice_squat.mp3');
+          window.unlockAchievement?.('Ach_Squats');
+        }
+      }
+      if (e.code === 'KeyZ') isZooming = true;
+      if (e.code === 'KeyR' && gameStarted) unstuckPlayer();
+      if (e.code === 'KeyM' && gameStarted) {
+        window.boundaryEditorActive = !window.boundaryEditorActive;
+        const toast = document.getElementById('story-toast');
+        if (window.boundaryEditorActive) {
+          toast.textContent = '🧭 РЕЖИМ РАЗМЕТКИ ГРАНИЦЫ: иди по краю поляны, жми [P] на углах (бирюзовые колышки), [Backspace] отмена, [Enter] скопировать контур!';
+          if (window.boundaryEditorActive) toast.style.display = 'block';
+        } else {
+          toast.style.display = 'none';
+        }
+      }
+      if (e.code === 'KeyP' && gameStarted) {
+        const pt = { x: +camera.position.x.toFixed(2), y: +(window.groundHeight || 0).toFixed(2), z: +camera.position.z.toFixed(2) };
+        console.log('PLAYER POS:', pt);
+        if (window.boundaryEditorActive) {
+          window.boundaryPoints.push(pt);
+          window.rebuildBoundaryVisuals();
+          const toast = document.getElementById('story-toast');
+          toast.textContent = '📍 Точка #' + window.boundaryPoints.length + ' (' + pt.x + ', ' + pt.z + '). Жми [P] дальше или [Enter] чтобы скопировать!';
+          if (window.boundaryEditorActive) toast.style.display = 'block';
+        }
+      }
+      if (e.code === 'Backspace' && gameStarted && window.boundaryEditorActive && window.boundaryPoints.length > 0) {
+        window.boundaryPoints.pop();
+        window.rebuildBoundaryVisuals();
+        const toast = document.getElementById('story-toast');
+        toast.textContent = '↩️ Удалена последняя точка. Осталось: ' + window.boundaryPoints.length;
+        if (window.boundaryEditorActive) toast.style.display = 'block';
+      }
+      if (e.code === 'Enter' && gameStarted && window.boundaryEditorActive && window.boundaryPoints.length >= 3) {
+        const jsonPoly = JSON.stringify(window.boundaryPoints.map(p => ({ x: p.x, z: p.z })));
+        console.log('CLEARING_POLYGON_JSON:', jsonPoly);
+        navigator.clipboard?.writeText(jsonPoly).catch(() => {});
+        window.clearingPolygon = window.boundaryPoints.map(p => ({ x: p.x, z: p.z }));
+        window.boundaryEditorActive = false;
+        const toast = document.getElementById('story-toast');
+        toast.textContent = '✅ Контур из ' + window.boundaryPoints.length + ' точек сохранён и скопирован в буфер! Вставляй в чат (Ctrl+V)!';
+        if (window.boundaryEditorActive) toast.style.display = 'block';
+      }
+      if (e.code === 'Space') { if (window.benchCutsceneActive) { window.benchCutsceneActive = false;
+            window.stopBenchPostPunk?.(); if (window.benchPrevPos) camera.position.copy(window.benchPrevPos); const t = document.getElementById('story-toast'); if (t) t.style.display = 'none'; return; } triggerJump(); }
+      if (e.code === 'KeyE' && window.activeInteract) {
+        const toast = document.getElementById('story-toast');
+        toast.textContent = currentLang === 'ru' ? window.activeInteract.ruText : window.activeInteract.enText;
+        const actId = window.activeInteract.id;
+        if (actId === 'Bench_Cutscene') {
+          if (!window.benchCutsceneActive && window.benchSitPos) {
+            window.benchPrevPos = camera.position.clone();
+            window.benchCutsceneActive = true;
+            window.startBenchPostPunk?.();
+            window.benchCutsceneTime = 0;
+            camera.position.set(window.benchSitPos.x, window.benchSitPos.y + 1.15, window.benchSitPos.z);
+            toast.textContent = currentLang === 'ru'
+              ? '🪑 [Лавочка] Взгляд поднимается на старый фонарь... (нажми [E] или [Space], чтобы встать)'
+              : '🪑 [Bench] Your gaze rises toward the old street lamp... (press [E] or [Space] to stand up)';
+            if (window.boundaryEditorActive) toast.style.display = 'block';
+          } else {
+            window.benchCutsceneActive = false;
+            window.stopBenchPostPunk?.();
+            if (window.benchPrevPos) camera.position.copy(window.benchPrevPos);
+            toast.style.display = 'none';
+          }
+          return;
+        }
+        if (actId === 'Rabbit_Quest' && !window.rabbitQuestStarted) {
+          window.rabbitQuestStarted = true;
+          setTimeout(() => {
+            if (window.rabbitsFound < window.escapedRabbits.length && !document.getElementById('rabbit-hint-btn')) {
+              const btn = document.createElement('button');
+              btn.id = 'rabbit-hint-btn';
+              btn.textContent = currentLang === 'ru' ? '💡 Подсказка: где последний заяц?' : '💡 Hint: where is the last rabbit?';
+              btn.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);background:#b45309;color:#fff;border:2px solid #fbbf24;padding:8px 16px;border-radius:10px;cursor:pointer;font-weight:bold;z-index:9999;';
+              btn.onclick = () => {
+                window.rabbitHintUsed = true;
+                btn.remove();
+                const rem = window.escapedRabbits.find(r => r.visible);
+                if (rem) {
+                  const wp = new THREE.Vector3();
+                  rem.getWorldPosition(wp);
+                  const marker = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.28, 0.7, 12),
+                    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+                  );
+                  marker.rotation.x = Math.PI;
+                  marker.position.set(wp.x, wp.y + 1.5, wp.z);
+                  scene.add(marker);
+                  window.rabbitMarker = marker;
+                }
+              };
+              document.body.appendChild(btn);
+            }
+          }, 60000);
+        } else if (actId.startsWith('Catch_Rabbit_')) {
+          const rObj = window.activeInteract.obj;
+          if (rObj && rObj.visible) {
+            rObj.visible = false;
+            window.rabbitsFound++;
+            window.interactables = window.interactables.filter(it => it.id !== actId);
+            const left = window.escapedRabbits.length - window.rabbitsFound;
+            if (left === 0 && window.rabbitHintUsed) {
+              if (window.rabbitMarker) window.rabbitMarker.visible = false;
+              toast.textContent = currentLang === 'ru'
+                ? '«Вот ты где, гандон, пиздуй сюда!» (Пойман последний заяц)'
+                : '"There you are, you little bastard, get over here!" (Caught the last rabbit)';
+              window.unlockAchievement('Rabbit_Satire');
+              window.unlockAchievement('Rabbit_All');
+            } else if (left === 0) {
+              toast.textContent = currentLang === 'ru' ? 'Все сбежавшие зайцы пойманы!' : 'All escaped rabbits caught!';
+              window.unlockAchievement('Rabbit_All');
+            } else {
+              toast.textContent = (currentLang === 'ru' ? 'Заяц пойман! Осталось найти: ' : 'Rabbit caught! Left: ') + left;
+            }
+          }
+        } else {
+          if (actId === 'Deer_Easter' && window.animatedDeer) {
+            window.animatedDeer.nodTimer = 2.4;
+          }
+          window.unlockAchievement(actId);
+        }
+        if (window.boundaryEditorActive) toast.style.display = 'block';
+        clearTimeout(window.toastTimer);
+        window.toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 5500);
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+      if (e.code === 'KeyZ') isZooming = false;
+    });
+
+    window.addEventListener('mousedown', (e) => {
+      if (gameStarted && e.button === 2) isZooming = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 2) isZooming = false;
+    });
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('wheel', () => triggerJump(), { passive: true });
+
+    zoomBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      isZooming = !isZooming;
+      zoomBtn.classList.toggle('active', isZooming);
+    });
+
+    document.getElementById('mobile-jump-btn')?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      triggerJump();
+    });
+    document.getElementById('mobile-action-btn')?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+    });
+
+    let joyX = 0, joyY = 0, joyTouchId = null, lookTouchId = null, lastLookX = 0, lastLookY = 0;
+    const joyStick = document.getElementById('joy-stick');
+
+    joyZone.addEventListener('touchstart', (e) => { joyTouchId = e.changedTouches[0].identifier; }, { passive: true });
+    joyZone.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          const rect = joyZone.getBoundingClientRect();
+          let dx = t.clientX - (rect.left + 60);
+          let dy = t.clientY - (rect.top + 60);
+          const dist = Math.hypot(dx, dy);
+          if (dist > 40) { dx = (dx / dist) * 40; dy = (dy / dist) * 40; }
+          joyStick.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+          joyX = dx / 40; joyY = dy / 40;
+        }
+      }
+    }, { passive: true });
+
+    const resetJoy = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          joyTouchId = null; joyX = 0; joyY = 0;
+          joyStick.style.transform = 'translate(0px, 0px)';
+        }
+      }
+    };
+    joyZone.addEventListener('touchend', resetJoy);
+    joyZone.addEventListener('touchcancel', resetJoy);
+
+    renderer.domElement.addEventListener('touchstart', (e) => {
+      for (const t of e.changedTouches) {
+        if (lookTouchId === null && t.identifier !== joyTouchId) {
+          lookTouchId = t.identifier; lastLookX = t.clientX; lastLookY = t.clientY;
+        }
+      }
+    }, { passive: true });
+
+    renderer.domElement.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) {
+          const sens = isZooming ? 0.0018 : 0.004;
+          yaw -= (t.clientX - lastLookX) * sens;
+          pitch -= (t.clientY - lastLookY) * sens;
+          pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+          lastLookX = t.clientX; lastLookY = t.clientY;
+        }
+      }
+    }, { passive: true });
+
+    const resetLook = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) lookTouchId = null;
+      }
+    };
+    renderer.domElement.addEventListener('touchend', resetLook);
+    renderer.domElement.addEventListener('touchcancel', resetLook);
+
+    const clock = new THREE.Clock();
+    const forwardVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+
+    
+    window.unstuckPlayer = function() {
+      window.groundHeight = window.snapToGround ? window.snapToGround(21.5, 0.0) : 0.0;
+      camera.position.set(21.5, window.groundHeight + baseEyeHeight, 0.0);
+      jumpOffset = 0;
+      jumpVel = 0;
+      isGrounded = true;
+    };
+    document.getElementById('hud-unstuck')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.unstuckPlayer();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyR' && gameStarted) window.unstuckPlayer();
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.1);
+
+      const targetFov = window.benchCutsceneActive ? 40 : (isZooming ? ZOOM_FOV : BASE_FOV);
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * (window.benchCutsceneActive ? 2.5 : 12));
+        camera.updateProjectionMatrix();
+      }
+
+      const nowSec = performance.now() * 0.001;
+      if (window.garlandBulbs) {
+        for (let i = 0; i < window.garlandBulbs.length; i++) {
+          const b = window.garlandBulbs[i];
+          b.mesh.material.emissiveIntensity = 1.4 + 1.3 * Math.sin(nowSec * 3.4 + b.phase);
+        }
+        if (window.treeGlow) window.treeGlow.intensity = 1.25 + 0.35 * Math.sin(nowSec * 3.0);
+      }
+      if (window.snowSparkles) {
+        window.snowSparkles.material.opacity = 0.55 + 0.3 * Math.sin(nowSec * 2.8);
+      }
+      // Живые анимации сбежавших зайцев (настороженное подрагивание и лёгкие прыжки на месте)
+      if (window.escapedRabbits) {
+        for (let i = 0; i < window.escapedRabbits.length; i++) {
+          const rb = window.escapedRabbits[i];
+          if (!rb || !rb.visible) continue;
+          if (rb.userData.baseY === undefined) {
+            rb.userData.baseY = rb.position.y;
+            rb.userData.baseRotY = rb.rotation.y;
+          }
+          const phase = nowSec * 3.2 + i * 2.1;
+          const hop = Math.max(0, Math.sin(phase) - 0.65) * 0.22;
+          rb.position.y = rb.userData.baseY + hop;
+          rb.rotation.y = rb.userData.baseRotY + Math.sin(nowSec * 1.4 + i) * 0.18;
+        }
+      }
+      // Живое дыхание и кивок ближнего оленя у сена
+      if (window.animatedDeer && window.animatedDeer.obj) {
+        const ad = window.animatedDeer;
+        ad.obj.scale.y = ad.baseScaleY * (1.0 + Math.sin(nowSec * 2.1) * 0.018);
+        if (ad.nodTimer > 0) {
+          ad.nodTimer = Math.max(0, ad.nodTimer - dt);
+          ad.obj.rotation.x = ad.baseRotX + Math.sin(nowSec * 7.5) * 0.09;
+        } else {
+          ad.obj.rotation.x = ad.baseRotX + Math.sin(nowSec * 1.1) * 0.025;
+        }
+      }
+
+      if (gameStarted && window.benchCutsceneActive) {
+        window.benchCutsceneTime = (window.benchCutsceneTime || 0) + dt;
+        if (window.benchSitPos) {
+          camera.position.set(window.benchSitPos.x, window.benchSitPos.y + 1.15, window.benchSitPos.z);
+        }
+        if (window.benchLampTarget && window.benchCutsceneTime < 4.5) {
+          const dir = window.benchLampTarget.clone().sub(camera.position).normalize();
+          const targetYaw = Math.atan2(-dir.x, -dir.z);
+          const targetPitch = Math.asin(Math.max(-0.95, Math.min(0.95, dir.y)));
+          let diffYaw = targetYaw - yaw;
+          while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
+          while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
+          yaw += diffYaw * Math.min(1, dt * 2.2);
+          pitch += (targetPitch - pitch) * Math.min(1, dt * 2.2);
+        }
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+      } else if (gameStarted) {
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+
+        const isCrouching = !!(keys['KeyC'] || keys['ControlLeft'] || keys['ControlRight']);
+        const targetHeight = isCrouching ? (baseEyeHeight - 0.55) : baseEyeHeight;
+        currentEyeHeight += (targetHeight - currentEyeHeight) * Math.min(1, dt * 10);
+
+        let moveForward = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) - joyY;
+        let moveRight = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) + joyX;
+        const len = Math.hypot(moveForward, moveRight);
+        if (len > 1) { moveForward /= len; moveRight /= len; }
+
+        const isMoving = len > 0.05;
+        const isSprinting = !!keys['ShiftLeft'];
+        const speed = (isCrouching ? 1.8 : (isSprinting ? 6.2 : 3.6)) * dt;
+        forwardVec.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+        rightVec.set(Math.cos(yaw), 0, -Math.sin(yaw));
+
+        const moveDelta = new THREE.Vector3()
+          .addScaledVector(forwardVec, moveForward * speed)
+          .addScaledVector(rightVec, moveRight * speed);
+
+        // Физика ветра: лёгкий постоянный фон + редкие жуткие шквалы + ветровой барьер на границе поляны
+        const foCheck = window.fireOrigin;
+        const isIndoors = foCheck && Math.abs(camera.position.x - foCheck.x) < 2.1 && Math.abs(camera.position.z - foCheck.z) < 2.4;
+        const cycle = nowSec % 60.0;
+        let squallStrength = (!isIndoors && cycle > 55.5) ? Math.sin(((cycle - 55.5) / 4.5) * Math.PI) : 0;
+
+        // Проверяем выход за границу поляны (когда режим разметки [M] выключен)
+        let boundaryPushVec = new THREE.Vector2(0, 0);
+        if (!window.boundaryEditorActive && !isIndoors) {
+          if (window.clearingPolygon && window.clearingPolygon.length >= 3) {
+            if (!window.isPointInPolygon(camera.position.x, camera.position.z, window.clearingPolygon)) {
+              const edge = window.closestPointOnPolygon(camera.position.x, camera.position.z, window.clearingPolygon);
+              const toInside = new THREE.Vector2(edge.x - camera.position.x, edge.z - camera.position.z);
+              const d = toInside.length();
+              if (d > 0.001) {
+                toInside.normalize();
+                const force = Math.min(1.0, 0.35 + d * 0.45);
+                squallStrength = Math.max(squallStrength, force);
+                boundaryPushVec.copy(toInside).multiplyScalar((4.8 + d * 3.5) * dt);
+              }
+            }
+          } else {
+            // Базовый мягкий ветровой периметр до разметки точного контура (радиус ~31м)
+            const overX = Math.max(0, Math.abs(camera.position.x) - 30.5);
+            const overZ = Math.max(0, Math.abs(camera.position.z) - 30.5);
+            if (overX > 0 || overZ > 0) {
+              const d = Math.hypot(overX, overZ);
+              squallStrength = Math.max(squallStrength, Math.min(1.0, 0.35 + d * 0.45));
+              if (overX > 0) boundaryPushVec.x = -Math.sign(camera.position.x) * (4.8 + overX * 3.5) * dt;
+              if (overZ > 0) boundaryPushVec.y = -Math.sign(camera.position.z) * (4.8 + overZ * 3.5) * dt;
+            }
+          }
+        }
+
+        window.squallStrength = squallStrength;
+        window.isBravingBlizzard = !isIndoors && squallStrength > 0.25;
+
+        if (window.gustOverlay) {
+          window.gustOverlay.style.opacity = isIndoors ? '0' : (squallStrength * 0.85).toFixed(2);
+          if (squallStrength > 0.05) {
+            const shift = Math.round(nowSec * 420) % 40;
+            window.gustOverlay.style.backgroundPosition = shift + 'px ' + Math.round(shift * 0.4) + 'px';
+          }
+        }
+
+        moveDelta.x += boundaryPushVec.x;
+        moveDelta.z += boundaryPushVec.y;
+        if (!isIndoors) {
+          // В шквал игрока сильно тормозит ("станит") — приходится пробиваться сквозь ветер
+          if (squallStrength > 0.1) {
+            moveDelta.multiplyScalar(1.0 - squallStrength * 0.65);
+          }
+          // Постоянный лёгкий снос (0.22) + резкий толчок шквалом (до 2.4)
+          const pushForce = (0.22 + squallStrength * 2.35) * dt;
+          moveDelta.x += pushForce * 0.92;
+          moveDelta.z += pushForce * 0.38;
+        }
+
+        // Пригибаем голову и креним камеру при ударе шквала (имитация защиты лица от снега)
+        const targetRoll = !isIndoors ? (-0.012 - squallStrength * 0.075) : 0;
+        const duckOffset = !isIndoors ? (-squallStrength * 0.18) : 0;
+        window.blizzardRoll = (window.blizzardRoll || 0) + (targetRoll - (window.blizzardRoll || 0)) * Math.min(1, dt * 6.0);
+        camera.rotation.z = window.blizzardRoll;
+
+        if (moveDelta.lengthSq() > 0.0000001) {
+          const PLAYER_RADIUS = 0.22;
+          const stepVec = moveDelta.clone();
+          const feetBase = window.groundHeight + jumpOffset;
+          const probeHeights = [feetBase + 0.16, feetBase + 0.48, feetBase + 1.05];
+
+          // 1. Скольжение вдоль точных треугольников мешей сцены (как в CS: упираешься в стену/объект и плавно скользишь вдоль)
+          if (window.bodyRay && window.collidableMeshes && window.collidableMeshes.length > 0) {
+            for (let iter = 0; iter < 2; iter++) {
+              const moveLen = Math.hypot(stepVec.x, stepVec.z);
+              if (moveLen < 0.00001) break;
+              const dir = new THREE.Vector3(stepVec.x / moveLen, 0, stepVec.z / moveLen);
+              let closestHit = null;
+
+              for (let hIdx = 0; hIdx < probeHeights.length; hIdx++) {
+                const origin = new THREE.Vector3(camera.position.x, probeHeights[hIdx], camera.position.z);
+                window.bodyRay.set(origin, dir);
+                window.bodyRay.far = moveLen + PLAYER_RADIUS;
+                const hits = window.bodyRay.intersectObjects(window.collidableMeshes, false);
+                for (let k = 0; k < hits.length; k++) {
+                  const h = hits[k];
+                  if (!h.face) continue;
+                  const wn = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+                  // Игнорируем пологие поверхности (<= 48 град), по ним можно спокойно заходить ногами
+                  if (Math.abs(wn.y) > 0.68) continue;
+                  if (!closestHit || h.distance < closestHit.dist) {
+                    closestHit = { dist: h.distance, normal: new THREE.Vector3(wn.x, 0, wn.z).normalize() };
+                  }
+                  break;
+                }
+              }
+
+              if (closestHit) {
+                const allowed = Math.max(0, closestHit.dist - PLAYER_RADIUS);
+                const advance = dir.clone().multiplyScalar(allowed);
+                const rem = stepVec.clone().sub(advance);
+                // Проецируем остаток движения вдоль касательной стены (плавное скольжение без полного стана)
+                const intoWall = rem.dot(closestHit.normal);
+                if (intoWall < 0) {
+                  rem.addScaledVector(closestHit.normal, -intoWall);
+                }
+                camera.position.add(advance);
+                stepVec.copy(rem);
+              } else {
+                break;
+              }
+            }
+          }
+
+          // 2. Проверка невидимых стен (прямоугольных + наклонных отрезков A->B) с плавным CS-скольжением
+          let nextX = camera.position.x + stepVec.x;
+          let nextZ = camera.position.z + stepVec.z;
+
+          if (window.slopedWalls) {
+            for (let i = 0; i < window.slopedWalls.length; i++) {
+              const w = window.slopedWalls[i];
+              const vx = w.bx - w.ax, vz = w.bz - w.az;
+              const lenSq = vx * vx + vz * vz;
+              if (lenSq < 0.0001) continue;
+              let t = ((nextX - w.ax) * vx + (nextZ - w.az) * vz) / lenSq;
+              t = Math.max(0, Math.min(1, t));
+              const cxPt = w.ax + t * vx;
+              const czPt = w.az + t * vz;
+              const dx = nextX - cxPt;
+              const dz = nextZ - czPt;
+              const dist = Math.hypot(dx, dz);
+              const minR = w.radius || 0.45;
+              if (dist < minR && dist > 0.00001) {
+                // Выталкиваем строго по нормали отрезка — игрок плавно скользит вдоль наклонной невидимой стены!
+                const push = (minR - dist) / dist;
+                nextX += dx * push;
+                nextZ += dz * push;
+              }
+            }
+          }
+
+          let blockX = false, blockZ = false;
+          if (window.invisibleWalls) {
+            for (let i = 0; i < window.invisibleWalls.length; i++) {
+              const b = window.invisibleWalls[i];
+              if (nextX > b.min.x && nextX < b.max.x && camera.position.z > b.min.z && camera.position.z < b.max.z) blockX = true;
+              if (camera.position.x > b.min.x && camera.position.x < b.max.x && nextZ > b.min.z && nextZ < b.max.z) blockZ = true;
+            }
+          }
+          if (!blockX) camera.position.x = nextX;
+          if (!blockZ) camera.position.z = nextZ;
+        }
+        // Границы поляны, чтобы не уйти в пустоту за край карты
+        camera.position.x = Math.max(-34, Math.min(34, camera.position.x));
+        camera.position.z = Math.max(-34, Math.min(34, camera.position.z));
+
+        // Определяем высоту рельефа (сугробы / скамейка / крыльцо) строго сверху вниз с y=25м
+        if (!window.groundRay) window.groundRay = new THREE.Raycaster();
+        if (typeof window.groundHeight !== 'number' || !Number.isFinite(window.groundHeight)) window.groundHeight = 0.0;
+        if (window.walkableMeshes && window.walkableMeshes.length > 0) {
+          window.groundRay.set(new THREE.Vector3(camera.position.x, 25.0, camera.position.z), new THREE.Vector3(0, -1, 0));
+          window.groundRay.far = 50.0;
+          const hits = window.groundRay.intersectObjects(window.walkableMeshes, false);
+          let bestY = null;
+          for (let i = 0; i < hits.length; i++) {
+            const h = hits[i];
+            if (!h.face || !Number.isFinite(h.point.y)) continue;
+            const worldN = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+            // Берём самую высокую поверхность земли/сугроба, но не выше чем на 2.8м от текущих ног (чтобы не запрыгнуть на крышу дома)
+            if (worldN.y > 0.35 && (h.point.y - window.groundHeight) < 2.8) {
+              bestY = h.point.y;
+              break;
+            }
+          }
+          if (bestY !== null) {
+            window.groundHeight += (bestY - window.groundHeight) * Math.min(1, dt * 18);
+          }
+        }
+
+        if (!isGrounded) {
+          jumpOffset += jumpVel * dt;
+          jumpVel -= 12.5 * dt;
+          if (jumpOffset <= 0) {
+            jumpOffset = 0;
+            jumpVel = 0;
+            isGrounded = true;
+            window.playLandSound?.();
+          }
+        }
+
+        // Деликатное покачивание камеры при ходьбе + синхронный звук шагов (хруст снега / деревянный пол)
+        let bobOffset = 0;
+        if (isGrounded && isMoving) {
+          const prevSin = Math.sin(window.bobTimer || 0);
+          window.bobTimer += dt * (isSprinting ? 10.5 : 6.4);
+          const curSin = Math.sin(window.bobTimer);
+          bobOffset = curSin * (isSprinting ? 0.032 : 0.018);
+          if (prevSin >= 0 && curSin < 0) {
+            window.playFootstepSound?.(isIndoors);
+          }
+        } else {
+          window.bobTimer = 0;
+        }
+
+        // Обновляем 3D-позицию и поворот слушателя (AudioListener) + громкость ветра/шквала и треск поленьев
+        if (window.audioCtx && window.audioCtx.state === 'running') {
+          const lst = window.audioCtx.listener;
+          const fwd = new THREE.Vector3();
+          camera.getWorldDirection(fwd);
+          if (lst.positionX && Number.isFinite(camera.position.x) && Number.isFinite(camera.position.y) && Number.isFinite(camera.position.z) && Number.isFinite(fwd.x)) {
+            lst.positionX.value = camera.position.x;
+            lst.positionY.value = camera.position.y;
+            lst.positionZ.value = camera.position.z;
+            lst.forwardX.value = fwd.x;
+            lst.forwardY.value = fwd.y;
+            lst.forwardZ.value = fwd.z;
+            lst.upX.value = 0;
+            lst.upY.value = 1;
+            lst.upZ.value = 0;
+          } else if (lst.setPosition) {
+            lst.setPosition(camera.position.x, camera.position.y, camera.position.z);
+            lst.setOrientation(fwd.x, fwd.y, fwd.z, 0, 1, 0);
+          }
+          if (window.windGain && window.windFilter) {
+            const sq = window.squallStrength || 0;
+            const targetWindVol = isIndoors ? 0.045 : (0.16 + sq * 0.42);
+            const targetWindFreq = isIndoors ? 170 : (240 + sq * 340 + Math.sin(nowSec * 1.3) * 45);
+            window.windGain.gain.setTargetAtTime(targetWindVol, window.audioCtx.currentTime, 0.12);
+            window.windFilter.frequency.setTargetAtTime(targetWindFreq, window.audioCtx.currentTime, 0.12);
+          }
+          if (window.fireGainNode) {
+            window.fireGainNode.gain.setTargetAtTime(isIndoors ? 0.65 : 0.14, window.audioCtx.currentTime, 0.15);
+            if (isIndoors && Math.random() < dt * 2.4) {
+              window.playFireCrackle?.();
+            }
+          }
+        }
+
+        camera.position.y = window.groundHeight + currentEyeHeight + jumpOffset + bobOffset + duckOffset;
+      }
+
+      if (window.indoorTreeGlow) {
+        window.indoorTreeGlow.intensity = 2.6 + 0.5 * Math.sin(nowSec * 4.2);
+      }
+      if (window.streetLampLights) {
+        for (let i = 0; i < window.streetLampLights.length; i++) {
+          const lp = window.streetLampLights[i];
+          lp.light.intensity = lp.base + Math.sin(nowSec * 5.3 + lp.phase) * 2.8 + Math.sin(nowSec * 13.7 + lp.phase) * 1.2;
+        }
+      }
+
+      // Цикл 5 минут (300 сек): на 20 секунд (272..292s, с плавным входом/выходом по 4 сек) снегопад стихает и выглядывает Луна
+      const moonCycle = nowSec % 300.0;
+      let moonClear = 0.0;
+      if (moonCycle > 268.0 && moonCycle < 296.0) {
+        if (moonCycle < 272.0) moonClear = (moonCycle - 268.0) / 4.0;
+        else if (moonCycle > 292.0) moonClear = (296.0 - moonCycle) / 4.0;
+        else moonClear = 1.0;
+      }
+      window.moonClear = moonClear;
+
+      if (window.moonGroup) {
+        window.moonGroup.visible = moonClear > 0.02;
+        if (window.moonGroup.visible) {
+          window.moonDisc.material.opacity = moonClear;
+          window.moonGlowSprite.material.opacity = moonClear * 0.85;
+        }
+      }
+      if (window.cloudMat) {
+        window.cloudMat.opacity = 0.45 * (1.0 - moonClear * 0.70);
+      }
+      if (window.cloudDomeTex) {
+        window.cloudDomeTex.offset.x = (window.cloudDomeTex.offset.x + dt * 0.008) % 1;
+        window.cloudDomeTex.offset.y = (window.cloudDomeTex.offset.y + dt * 0.003) % 1;
+      }
+      // В просвет Луны слегка поднимаем лунный свет и чуть ослабляем туман
+      moonLight.intensity = 0.36 + moonClear * 0.85;
+      scene.fog.density = 0.092 - moonClear * 0.022;
+
+      if (window.snowParticles) {
+        const pos = window.snowParticles.geometry.attributes.position.array;
+        const cBox = window.cabinNoSnowBox;
+        const sq = (window.squallStrength || 0) * (1.0 - moonClear);
+        const snowDensityFactor = 1.0 - moonClear * 0.78;
+
+        if (window.snowMatPts) {
+          window.snowMatPts.size = (0.17 + sq * 0.11) * (1.0 - moonClear * 0.25);
+          window.snowMatPts.opacity = Math.max(0.18, Math.min(1.0, (0.90 + sq * 0.10) * snowDensityFactor));
+        }
+
+        const gustX = (3.4 + sq * 16.5 + Math.sin(nowSec * 1.1) * 1.1) * (1.0 - moonClear * 0.65);
+        const gustZ = (1.3 + sq * 5.8 + Math.cos(nowSec * 0.9) * 0.6) * (1.0 - moonClear * 0.65);
+        const cx = camera.position.x;
+        const cz = camera.position.z;
+
+        for (let i = 0; i < window.snowVel.length; i++) {
+          const isLowDrift = (i % 3 === 0);
+          pos[i*3+1] -= (window.snowVel[i] * (isLowDrift ? 0.55 : 1.75) * (1.0 - moonClear * 0.45)) * dt;
+          pos[i*3] += (gustX + Math.sin(nowSec * 2.2 + i) * 0.65) * dt;
+          pos[i*3+2] += (gustZ + Math.cos(nowSec * 1.9 + i) * 0.5) * dt;
+
+          // Равномерный случайный респавн внутри куба вокруг игрока — никаких полос и проплешин у бункера/кормушки!
+          let respawn = false;
+          if (pos[i*3+1] < 0) respawn = true;
+          else if (Math.abs(pos[i*3] - cx) > 14 || Math.abs(pos[i*3+2] - cz) > 14) respawn = true;
+          else if (cBox && pos[i*3] > cBox.min.x && pos[i*3] < cBox.max.x && pos[i*3+2] > cBox.min.z && pos[i*3+2] < cBox.max.z) respawn = true;
+
+          if (respawn) {
+            pos[i*3] = cx + (Math.random() - 0.5) * 26;
+            pos[i*3+1] = (pos[i*3+1] < 0) ? (9.5 + Math.random() * 2.5) : (Math.random() * 11.5);
+            pos[i*3+2] = cz + (Math.random() - 0.5) * 26;
+            if (cBox && pos[i*3] > cBox.min.x && pos[i*3] < cBox.max.x && pos[i*3+2] > cBox.min.z && pos[i*3+2] < cBox.max.z) {
+              pos[i*3] += (pos[i*3] >= (cBox.min.x + cBox.max.x) * 0.5 ? 6.0 : -6.0);
+            }
+          }
+        }
+        window.snowParticles.geometry.attributes.position.needsUpdate = true;
+      }
+      if (window.fireParticles && window.fireOrigin) {
+        const fp = window.fireParticles.geometry.attributes.position.array;
+        for (let i = 0; i < fp.length / 3; i++) {
+          fp[i*3+1] += (0.42 + (i % 5) * 0.09) * dt;
+          fp[i*3] += Math.sin(nowSec * 2.2 + i) * 0.03 * dt;
+          if (fp[i*3+1] > window.fireOrigin.y + 0.46) {
+            fp[i*3] = window.fireOrigin.x + (Math.random() - 0.5) * 0.15;
+            fp[i*3+1] = window.fireOrigin.y + 0.14;
+            fp[i*3+2] = window.fireOrigin.z + (Math.random() - 0.5) * 0.15;
+          }
+        }
+        window.fireParticles.geometry.attributes.position.needsUpdate = true;
+        if (window.fireLight) window.fireLight.intensity = 1.68 + Math.sin(nowSec * 5.5) * 0.16 + Math.sin(nowSec * 9.2) * 0.08;
+      }
+      if (window.chimneySmoke && window.smokeOrigin && window.smokeAge) {
+        const sp = window.chimneySmoke.geometry.attributes.position.array;
+        const sa = window.smokeAge;
+        const sq = window.squallStrength || 0;
+        const windX = 0.42 + sq * 1.65;
+        const windZ = 0.18 + sq * 0.65;
+        for (let i = 0; i < sa.length; i++) {
+          sa[i] += dt * (0.095 + sq * 0.06);
+          if (sa[i] >= 1.0) {
+            sa[i] -= 1.0;
+            sp[i*3] = window.smokeOrigin.x + (Math.random() - 0.5) * 0.16;
+            sp[i*3+1] = window.smokeOrigin.y;
+            sp[i*3+2] = window.smokeOrigin.z + (Math.random() - 0.5) * 0.16;
+          } else {
+            const spread = 0.25 + sa[i] * 0.85;
+            sp[i*3+1] += (0.48 * (1.0 - sa[i] * 0.4)) * dt;
+            sp[i*3] += (windX * sa[i] + Math.sin(nowSec * 0.9 + i) * 0.14 * spread) * dt;
+            sp[i*3+2] += (windZ * sa[i] + Math.cos(nowSec * 0.8 + i) * 0.14 * spread) * dt;
+          }
+        }
+        window.chimneySmoke.geometry.attributes.position.needsUpdate = true;
+      }
+      if (gameStarted && window.interactables) {
+        let best = null;
+        let bestDist = 999;
+        const lookDir = new THREE.Vector3();
+        camera.getWorldDirection(lookDir);
+        for (const item of window.interactables) {
+          const toObj = item.pos.clone().sub(camera.position);
+          const dist = toObj.length();
+          const horizDist = Math.hypot(item.pos.x - camera.position.x, item.pos.z - camera.position.z);
+          if (horizDist < Math.max(2.35, item.radius + 0.5)) {
+            const angle = lookDir.angleTo(toObj.normalize());
+            if (angle < 0.48 && horizDist < bestDist) {
+              best = item;
+              bestDist = dist;
+            }
+          }
+        }
+        window.activeInteract = best;
+        const promptEl = document.getElementById('interact-prompt');
+        const mAct = document.getElementById('mobile-action-btn');
+        if (best) {
+          promptEl.textContent = currentLang === 'ru' ? best.ruTitle : best.enTitle;
+          promptEl.style.display = 'block';
+          if (mAct && isTouch) mAct.style.display = 'flex';
+        } else {
+          promptEl.style.display = 'none';
+          if (mAct) mAct.style.display = 'none';
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+
+  <div id="ach-popup" style="display:none;position:fixed;bottom:24px;right:24px;background:linear-gradient(135deg,#0f172a,#1e293b);border:2px solid #f59e0b;border-radius:14px;padding:14px 18px;color:#f8fafc;z-index:9999;box-shadow:0 10px 30px rgba(0,0,0,0.6);min-width:270px;font-family:sans-serif;">
+    <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#fbbf24;font-weight:bold;">🏆 Достижение разблокировано!</div>
+    <div id="ach-title" style="font-size:16px;font-weight:bold;margin-top:4px;"></div>
+    <div id="ach-desc" style="font-size:13px;color:#cbd5e1;margin-top:2px;"></div>
+  </div>
+
+  <div id="inspect-modal" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.85);z-index:10000;align-items:center;justify-content:center;flex-direction:column;color:#f8fafc;font-family:sans-serif;">
+    <div style="background:#0f172a;border:1px solid #38bdf8;border-radius:16px;padding:20px;max-width: 620px;width:90%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
+      <div id="inspect-title" style="font-size:18px;font-weight:bold;color:#38bdf8;margin-bottom:10px;"></div>
+      <canvas id="inspect-canvas" width="560" height="420" style="width:100%;height:260px;border-radius:12px;background:#020617;cursor:grab;"></canvas>
+      <div id="inspect-hint" style="font-size:12px;color:#94a3b8;margin-top:8px;">Крути мышкой для осмотра • [Esc] или кнопка ниже — закрыть</div>
+      <div id="inspect-lore" style="font-size:14px;color:#e2e8f0;margin-top:10px;line-height:1.4;"></div>
+      <button id="inspect-close" style="margin-top:14px;background:#0284c7;color:#fff;border:none;padding:8px 20px;border-radius:8px;font-size:14px;cursor:pointer;font-weight:bold;">Закрыть осмотр</button>
+    </div>
+  </div>
+
+</body>
+</html>
